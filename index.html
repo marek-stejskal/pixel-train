@@ -31,8 +31,8 @@ button[aria-pressed=true]{border-color:var(--brass);color:#ffd88a}
 #wrap #stage{flex:1 1 520px;margin:0}
 #dbg{flex:0 0 270px;background:var(--panel);border:2px solid var(--edge);padding:10px;display:flex;flex-direction:column;gap:8px;font-size:14px}
 #dbg h2{margin:4px 0 0;font-size:15px;color:var(--brass);border-bottom:2px solid var(--edge)}
-#dbg label.sel{display:flex;justify-content:space-between;align-items:center}
-#dbg select{font:500 14px var(--f);background:var(--bg);color:var(--fg);border:2px solid var(--edge)}
+#dbg .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+#dbg .seg button{padding:3px 0}
 #dbg label{display:grid;grid-template-columns:1fr auto;gap:2px 8px}
 #dbg input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--brass)}
 #dbg label.ck{display:flex;gap:8px;align-items:center}
@@ -49,7 +49,7 @@ p{margin:0;text-align:center;color:var(--dim);font-size:14px}
  </div>
  <aside id="dbg" hidden aria-label="Debug menu">
   <h2>Krajina</h2>
-  <label class="sel">Období <select id="dSeason"><option value="0">Jaro</option><option value="1">Léto</option><option value="2">Podzim</option><option value="3">Zima</option></select></label>
+  <div class="seg" id="dSeason" role="group" aria-label="Roční období"><button data-s="0">Jaro</button><button data-s="1">Léto</button><button data-s="2">Podzim</button><button data-s="3">Zima</button></div>
   <label>Dohled terénu <output id="oTerr"></output><input type="range" id="dTerr" min="100" max="2000" step="50"></label>
   <label>Dohled stromů <output id="oTreeD"></output><input type="range" id="dTreeD" min="50" max="1200" step="10"></label>
   <label>Hustota stromů <output id="oDens"></output><input type="range" id="dDens" min="0" max="4" step="0.1"></label>
@@ -60,6 +60,8 @@ p{margin:0;text-align:center;color:var(--dim);font-size:14px}
   <label>Srážky <output id="oRain"></output><input type="range" id="dRain" min="0" max="1" step="0.01"></label>
   <label>Mlha <output id="oFog"></output><input type="range" id="dFog" min="0" max="1" step="0.01"></label>
   <label>Vítr <output id="oWind"></output><input type="range" id="dWind" min="-20" max="20" step="0.5"></label>
+  <label>Krytí deště <output id="oRainA"></output><input type="range" id="dRainA" min="0.1" max="1" step="0.05"></label>
+  <label>Tón deště <output id="oRainT"></output><input type="range" id="dRainT" min="0" max="1" step="0.05"></label>
   <label class="ck"><input type="checkbox" id="dStorm"> Blesky</label>
   <label>Čas <output id="oHour"></output><input type="range" id="dHour" min="0" max="23.99" step="0.05"></label>
   <label class="ck"><input type="checkbox" id="dRun" checked> Čas běží</label>
@@ -140,7 +142,7 @@ const WX={cloud:.3,rain:0,fog:0,storm:false,wind:3},PRESETS={'Jasno':[.05,0,0,fa
 let windSide=1,windNow=0,cloudDrift=0;
 let wxTarget={cloud:.3,rain:0,fog:0,storm:false,wind:3},wxAuto=true,wxTimer=35,moon=.4,flash=0;
 let FS=45,FR=520,FM=.92,VIS=0;
-const GFX={terr:600,trees:480,dens:1}; /* dohled v metrech za jasna, hustota = násobek */
+const GFX={terr:600,trees:480,dens:1,rainA:.55,rainTone:.45}; /* dohled v metrech za jasna, hustota = násobek */
 const moonLit=()=>(1-Math.cos(moon*6.2832))/2;
 function wxName(){return WX.rain>.05?(season==3?'Sněžení':WX.storm?'Bouřka':'Déšť'):WX.fog>.3?'Mlha':WX.cloud>.7?'Zataženo':WX.cloud>.2?'Polojasno':'Jasno'}
 function setWx(name){const[c,r,f,s,w]=PRESETS[name];if(Math.random()<.35)windSide=-windSide;wxTarget={cloud:c,rain:r,fog:f,storm:s,wind:w*windSide}}
@@ -492,18 +494,23 @@ function beam(x,y,z){const d=z-headZ();if(d<=0||d>80)return 0;const r=Math.hypot
  return r>=R?0:clamp((1-r/R)*2,0,1)*clamp(1.2-d/70,0,1)*headPower()}
 /* barva podle okolního světla: v noci jsou srážky mimo kužel skoro neviditelné */
 const dim=c=>lit(c).map(v=>v*(1-.3*LT.night)|0);
+/* čára smíchaná s pozadím: déšť je průhledný, krajina za ním zůstává vidět */
+function lineBlend(x0,y0,x1,y1,c,a){const n=Math.ceil(Math.max(Math.abs(x1-x0),Math.abs(y1-y0)))||1,k=a*256|0,j=256-k,r=c[0]*k,g=c[1]*k,b=c[2]*k;
+ for(let i=0;i<=n;i++){const x=Math.floor(x0+(x1-x0)*i/n),y=Math.floor(y0+(y1-y0)*i/n);if(x<0||y<0||x>=W||y>=H)continue;const q=y*W+x,s=FB[q];
+  FB[q]=0xff000000|(((s>>16&255)*j+b)>>8<<16)|(((s>>8&255)*j+g)>>8<<8)|(((s&255)*j+r)>>8)}}
 function weather(){const n=partCount();if(n<10)return;const snow=season==3,T=snow?.045:.036,turn=kappa(pos)*v,LV=6;
  const base=snow?[[244,248,255],[206,218,240],[170,184,214]]:[[218,230,250],[174,192,224],[140,158,196]],tones=[];
- for(const c of base){const day=mixc(mixc(lit(c),LT.sky[3],snow?0:.18),LT.fog,WX.fog*.4),amb=mixc(day,mixc(dim(c),LT.sky[2],.45),LT.night);
-  for(let l=0;l<LV;l++)tones.push(rgb(mixc(amb,[255,240,204],l/(LV-1))))}
+ for(const c of base){const light=snow?c:mixc(mixc(LT.sky[3],[30,40,62],.55),c,GFX.rainTone),day=mixc(snow?lit(c):lit(light),LT.fog,WX.fog*.4),amb=mixc(day,mixc(dim(light),LT.sky[2],.45),LT.night);
+  for(let l=0;l<LV;l++){const m=mixc(amb,[255,240,204],l/(LV-1));tones.push(snow?rgb(m):m)}}
+ const alpha=k=>clamp(GFX.rainA*(k<LV?1.15:k<2*LV?1:.8)+(k%LV)/(LV-1)*.35,0,1);
  const col=(x,y,z)=>(z<7?0:z<16?LV:2*LV)+(beam(x,y,z)*(LV-1)+.5|0);
  for(let i=0;i<n;i++){const p=parts[i],z=p.z,sx=V.cx+V.f*p.x/z,sy=V.hz+V.f*(V.h-p.y)/z;if(sx<-20||sx>W+20||sy<-20||sy>H+20)continue;
   const[vx,fall]=partVel(p),z0=z+v*T,x0=p.x-(vx-turn*z)*T;let ax=V.cx+V.f*x0/z0,ay=V.hz+V.f*(V.h-p.y-fall*T)/z0;
   const dx=sx-ax,dy=sy-ay,len=Math.hypot(dx,dy),max=snow?22:44;if(len>max){ax=sx-dx/len*max;ay=sy-dy/len*max}
   const k=col(p.x,p.y,z),c=tones[k];
   if(snow){const s=clamp(Math.round(V.f*.022/z),1,4);if(len>s+1)line(SCR,ax,ay,sx,sy,tones[z<7?k+LV:k]);rect(SCR,sx-s/2,sy-s/2,sx+s/2,sy+s/2,c)}
-  else line(SCR,ax,ay,sx,sy,c,z<2.5?2:1)}
- if(!snow)for(const s of splashes){const x=V.cx+V.f*s.x/s.z,y=V.hz+V.f*V.h/s.z,w=s.t>.07?1:2,c=tones[col(s.x,0,s.z)];px(SCR,x-w,y-w,c);px(SCR,x+w,y-w,c);px(SCR,x,y-w-1,c)}}
+  else{const a=alpha(k);lineBlend(ax,ay,sx,sy,c,a);if(z<2.5)lineBlend(ax+1,ay,sx+1,sy,c,a*.7)}}
+ if(!snow)for(const s of splashes){const x=V.cx+V.f*s.x/s.z,y=V.hz+V.f*V.h/s.z,w=s.t>.07?1:2,k=col(s.x,0,s.z),c=tones[k],a=alpha(k);for(const[i,j]of[[-w,-w],[w,-w],[0,-w-1]])lineBlend(x+i,y+j,x+i,y+j,c,a)}}
 
 const GX0=18,GX1=462,GY0=14,GY1=201,mark=new Float32Array(W*H),BG=new Uint32Array(W*H);
 let glassA=0,glassWet=0,drops=[],dropAcc=0;
@@ -613,20 +620,21 @@ function pull(d){auto=false;lever=clamp(lever+d,-3,4);showLever()}
 const acts={up:()=>pull(1),down:()=>pull(-1),horn,view:()=>{view^=1;puffs=[];setView()},time:()=>{hour=(hour+3)%24},season:()=>{season=(season+1)%4;say(SE().name,1.5);if(!$('dbg').hidden)syncDbg()},
  auto:()=>{auto=!auto;showLever()},wipe:()=>setWiper((wipeMode+1)%4),dbg:()=>{const d=$('dbg');d.hidden=!d.hidden;$('bDbg').setAttribute('aria-pressed',!d.hidden);if(!d.hidden)syncDbg()},sound:()=>{sound=!sound;if(sound)audio();$('bSound').setAttribute('aria-pressed',sound)}};
 for(const[id,a]of Object.entries({bUp:'up',bDown:'down',bHorn:'horn',bView:'view',bTime:'time',bAuto:'auto',bSound:'sound',bWipe:'wipe',bDbg:'dbg'}))$(id).addEventListener('click',acts[a]);
-addEventListener('keydown',e=>{const k=e.key.toLowerCase(),a={arrowup:'up',w:'up',arrowdown:'down',s:'down',h:'horn',c:'view',t:'time',r:'season',a:'auto',m:'sound',v:'wipe',d:'dbg'}[k];if(a&&!e.ctrlKey&&!e.metaKey&&e.target.tagName!='SELECT'&&!(e.target.type=='range'&&k.startsWith('arrow'))){e.preventDefault();if(!e.repeat||a=='up'||a=='down')acts[a]()}});
+addEventListener('keydown',e=>{const k=e.key.toLowerCase(),a={arrowup:'up',w:'up',arrowdown:'down',s:'down',h:'horn',c:'view',t:'time',r:'season',a:'auto',m:'sound',v:'wipe',d:'dbg'}[k];if(a&&!e.ctrlKey&&!e.metaKey&&!(e.target.type=='range'&&k.startsWith('arrow'))){e.preventDefault();if(!e.repeat||a=='up'||a=='down')acts[a]()}});
 const phase=()=>['Nov','Dorůstající srpek','První čtvrt','Dorůstá','Úplněk','Couvá','Poslední čtvrt','Ubývající srpek'][Math.round(moon*8)%8];
 function syncDbg(){const set=(id,val,out,txt)=>{if(document.activeElement!==$(id))$(id).value=val;$(out).textContent=txt};
  set('dCloud',WX.cloud,'oCloud',Math.round(WX.cloud*100)+' %');set('dRain',WX.rain,'oRain',Math.round(WX.rain*100)+' %');set('dFog',WX.fog,'oFog',Math.round(WX.fog*100)+' %');
+ set('dRainA',GFX.rainA,'oRainA',Math.round(GFX.rainA*100)+' %');set('dRainT',GFX.rainTone,'oRainT',GFX.rainTone<.34?'tmavý':GFX.rainTone<.67?'střední':'světlý');
  set('dWind',WX.wind,'oWind',Math.abs(WX.wind).toFixed(0)+' m/s '+(WX.wind<-.4?'◄':WX.wind>.4?'►':''));
  set('dHour',hour,'oHour',String(hour|0).padStart(2,'0')+':'+String((hour%1)*60|0).padStart(2,'0'));set('dMoon',moon,'oMoon',phase()+', '+Math.round(moonLit()*100)+' %');
- $('dSeason').value=season;set('dTerr',GFX.terr,'oTerr',GFX.terr+' m');set('dTreeD',GFX.trees,'oTreeD',GFX.trees+' m');set('dDens',GFX.dens,'oDens',GFX.dens.toFixed(1)+'×');
+ for(const b of $('dSeason').children)b.setAttribute('aria-pressed',+b.dataset.s===season);set('dTerr',GFX.terr,'oTerr',GFX.terr+' m');set('dTreeD',GFX.trees,'oTreeD',GFX.trees+' m');set('dDens',GFX.dens,'oDens',GFX.dens.toFixed(1)+'×');
  $('dStorm').checked=wxTarget.storm;$('dAutoW').checked=wxAuto;$('dRun').checked=timeRun}
 const manual=()=>{if(wxAuto){wxAuto=false;wxTarget={...WX}}};
 for(const[id,key]of[['dCloud','cloud'],['dRain','rain'],['dFog','fog']])$(id).addEventListener('input',e=>{manual();wxTarget[key]=WX[key]=+e.target.value;syncDbg()});
 $('dWind').addEventListener('input',e=>{manual();wxTarget.wind=WX.wind=+e.target.value;syncDbg()});
 $('dMeteor').addEventListener('click',spawnMeteor);$('dPlane').addEventListener('click',spawnPlane);$('dBird').addEventListener('click',()=>spawnBirds(false));$('dFlock').addEventListener('click',()=>spawnBirds(true));
-$('dSeason').addEventListener('change',e=>{season=+e.target.value;syncDbg()});
-for(const[id,key]of[['dTerr','terr'],['dTreeD','trees'],['dDens','dens']])$(id).addEventListener('input',e=>{GFX[key]=+e.target.value;syncDbg()});
+for(const b of $('dSeason').children)b.addEventListener('click',()=>{season=+b.dataset.s;syncDbg()});
+for(const[id,key]of[['dTerr','terr'],['dTreeD','trees'],['dDens','dens'],['dRainA','rainA'],['dRainT','rainTone']])$(id).addEventListener('input',e=>{GFX[key]=+e.target.value;syncDbg()});
 $('dStorm').addEventListener('change',e=>{manual();wxTarget.storm=e.target.checked;if(e.target.checked&&wxTarget.rain<.6)wxTarget.rain=.8;syncDbg()});
 $('dAutoW').addEventListener('change',e=>{wxAuto=e.target.checked;wxTimer=20});
 $('dRun').addEventListener('change',e=>timeRun=e.target.checked);
