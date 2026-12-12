@@ -320,10 +320,10 @@ function groundLUT(){const se=SE(),w=season==3;
   if(i==21)c=mixc(c,LT.sky[4],.5*LT.night);
   c=mixc(c,LT.fog,f/9*FM);if(l){const k=l/4*LT.night;c=[Math.min(255,c[0]*(1+1.5*k)+52*k)|0,Math.min(255,c[1]*(1+1.25*k)+40*k)|0,Math.min(255,c[2]*(1+.8*k)+18*k)|0]}
   LUT[(f*5+l)*NCOL+i]=rgb(c)}}
-function ground(){const hz=V.hz,f=V.f,head=LT.night>.3&&view==0;
+function ground(){const hz=V.hz,f=V.f,head=LT.night>.3,hz0=headZ();
  for(let y=hz+1;y<H;y++){const z=f*V.h/(y-hz),o=off(z),d=camS+z,step=z/f,x0=(0-V.cx)*step-o+V.x;
   const fogv=clamp((z-FS)/FR,0,1)*9,rw=Math.max(.075,.55*step),rv=riverW(d),rx=24+Math.sin(d/38)*7+Math.sin(d/13)*1.5,st=nearStation(d);
-  const far=z>70,cz=Math.floor,sl=((d%.75)+.75)%.75,nz=d*7.3|0,vw=3.6+nt(d*9|0,7)*.9,hw=1.8+z*.16,hl=head?clamp(1-z/85,0,1)*2.2:0;
+  const far=z>70,cz=Math.floor,sl=((d%.75)+.75)%.75,nz=d*7.3|0,vw=3.6+nt(d*9|0,7)*.9,zl=z-hz0,hw=1.8+zl*.16,hl=head&&zl>0?clamp(1-zl/85,0,1)*2.2:0;
   for(let X=0;X<W;X++){const x=x0+X*step,ax=x<0?-x:x,b=bay(X,y);let c;
    if(ax<.75+rw*2.2&&ax>.75-rw*2.2&&z<320){const dr=Math.abs(ax-.75);
     if(dr<rw*.4&&z<80)c=21;else if(dr<rw)c=20;else if(z<60&&dr<rw*2.1)c=19;else c=14}
@@ -472,28 +472,38 @@ function drawCab(){if(cabKey!==LT.key){cabKey=LT.key;cab=mkCab()}
 /* ---------- srážky, čelní sklo a stěrače ---------- */
 /* Srážky jsou částice v prostoru před kamerou (metry). Vlak proti nim jede rychlostí v,
    takže při rychlé jízdě letí od úběžníku ke krajům a šmouha ukazuje dráhu za krátkou expozici. */
-const PN=6500,parts=Array.from({length:PN},()=>({x:0,y:0,z:0,k:Math.random()}));let splashes=[];
-const ZF=30,spanX=z=>3+z*.9,spanY=z=>1.5+V.h+z*.4;
+const PN=10400,parts=Array.from({length:PN},()=>({x:0,y:0,z:0,k:Math.random()}));let splashes=[];
+const zFar=()=>view?66:30,spanX=z=>3+z*.9,spanY=z=>1.5+V.h+z*.4;
 const midX=z=>(240-V.cx)/V.f*z; /* střed záběru leží mimo úběžník (pohled zezadu) */
 function place(p,z){p.z=z;p.x=midX(z)+rnd(-spanX(z),spanX(z));p.y=rnd(0,spanY(z))}
 for(const p of parts){const z=rnd(.8,30);p.z=z;p.x=rnd(-(3+z*.9),3+z*.9);p.y=rnd(0,5+z*.4)}
 const partVel=p=>{const snow=season==3;return[windNow*(.8+p.k*.4)+(snow?Math.sin(clockT*(1.5+p.k*2)+p.k*40)*.8:0),snow?.9+p.k*.9:9+p.k*3]};
-const partCount=()=>Math.min(PN,WX.rain*(season==3?6500:5500))|0;
+const partCount=()=>Math.min(PN,WX.rain*(season==3?6500:5500)*(view?1.6:1))|0;
 function stepParts(dt){const n=partCount(),turn=kappa(pos)*v;
  for(let i=0;i<n;i++){const p=parts[i],[vx,fall]=partVel(p);p.x+=(vx-turn*p.z)*dt;p.y-=fall*dt;p.z-=v*dt;
+  const ZF=zFar();if(p.z>ZF){place(p,rnd(.8,ZF));continue}
   if(p.z<.8){place(p,p.z+ZF-.8);if(p.z<.8)p.z=rnd(.8,ZF);continue}
   if(p.y<0){if(season!=3&&p.z<16&&splashes.length<90&&p.k<.4)splashes.push({x:p.x,z:p.z,t:.13});p.y+=spanY(p.z)}
   const sx=spanX(p.z),dx=p.x-midX(p.z);if(dx>sx||dx<-sx)p.x-=Math.floor((dx+sx)/(2*sx))*2*sx}
  for(const s of splashes){s.t-=dt;s.z-=v*dt}splashes=splashes.filter(s=>s.t>0&&s.z>1)}
-function weather(){const n=partCount();if(n<10)return;const snow=season==3,T=snow?.045:.036,turn=kappa(pos)*v,fc=LT.night*.3;
- const tones=(snow?[[244,248,255],[206,218,240],[170,184,214]]:[[218,230,250],[174,192,224],[140,158,196]]).map(c=>rgb(mixc(mixc(c,LT.sky[3],fc+(snow?0:.18)),LT.fog,WX.fog*.4)));
+/* Reflektor: kužel od čela lokomotivy. Vrací 0..1, jak silně je bod (x, y, z) osvětlený. */
+const headZ=()=>view?LOCO+17.6:0,headPower=()=>clamp((LT.night-.2)/.6,0,1);
+function beam(x,y,z){const d=z-headZ();if(d<=0||d>80)return 0;const r=Math.hypot(x+V.x,y-2.2+d*.02),R=1.7+d*.19;
+ return r>=R?0:clamp((1-r/R)*2,0,1)*clamp(1.2-d/70,0,1)*headPower()}
+/* barva podle okolního světla: v noci jsou srážky mimo kužel skoro neviditelné */
+const dim=c=>lit(c).map(v=>v*(1-.3*LT.night)|0);
+function weather(){const n=partCount();if(n<10)return;const snow=season==3,T=snow?.045:.036,turn=kappa(pos)*v,LV=6;
+ const base=snow?[[244,248,255],[206,218,240],[170,184,214]]:[[218,230,250],[174,192,224],[140,158,196]],tones=[];
+ for(const c of base){const day=mixc(mixc(lit(c),LT.sky[3],snow?0:.18),LT.fog,WX.fog*.4),amb=mixc(day,mixc(dim(c),LT.sky[2],.45),LT.night);
+  for(let l=0;l<LV;l++)tones.push(rgb(mixc(amb,[255,240,204],l/(LV-1))))}
+ const col=(x,y,z)=>(z<7?0:z<16?LV:2*LV)+(beam(x,y,z)*(LV-1)+.5|0);
  for(let i=0;i<n;i++){const p=parts[i],z=p.z,sx=V.cx+V.f*p.x/z,sy=V.hz+V.f*(V.h-p.y)/z;if(sx<-20||sx>W+20||sy<-20||sy>H+20)continue;
   const[vx,fall]=partVel(p),z0=z+v*T,x0=p.x-(vx-turn*z)*T;let ax=V.cx+V.f*x0/z0,ay=V.hz+V.f*(V.h-p.y-fall*T)/z0;
   const dx=sx-ax,dy=sy-ay,len=Math.hypot(dx,dy),max=snow?22:44;if(len>max){ax=sx-dx/len*max;ay=sy-dy/len*max}
-  const c=tones[z<7?0:z<16?1:2];
-  if(snow){const s=clamp(Math.round(V.f*.022/z),1,4);if(len>s+1)line(SCR,ax,ay,sx,sy,z<9?tones[1]:tones[2]);rect(SCR,sx-s/2,sy-s/2,sx+s/2,sy+s/2,c)}
+  const k=col(p.x,p.y,z),c=tones[k];
+  if(snow){const s=clamp(Math.round(V.f*.022/z),1,4);if(len>s+1)line(SCR,ax,ay,sx,sy,tones[z<7?k+LV:k]);rect(SCR,sx-s/2,sy-s/2,sx+s/2,sy+s/2,c)}
   else line(SCR,ax,ay,sx,sy,c,z<2.5?2:1)}
- if(!snow)for(const s of splashes){const x=V.cx+V.f*s.x/s.z,y=V.hz+V.f*V.h/s.z,w=s.t>.07?1:2;px(SCR,x-w,y-w,tones[1]);px(SCR,x+w,y-w,tones[1]);px(SCR,x,y-w-1,tones[0])}}
+ if(!snow)for(const s of splashes){const x=V.cx+V.f*s.x/s.z,y=V.hz+V.f*V.h/s.z,w=s.t>.07?1:2,c=tones[col(s.x,0,s.z)];px(SCR,x-w,y-w,c);px(SCR,x+w,y-w,c);px(SCR,x,y-w-1,c)}}
 
 const GX0=18,GX1=462,GY0=14,GY1=201,mark=new Float32Array(W*H),BG=new Uint32Array(W*H);
 let glassA=0,glassWet=0,drops=[],dropAcc=0;
@@ -518,11 +528,11 @@ function stepGlass(dt){const I=WX.rain,snow=season==3;
    if(p>=1){p=0;wipeWait=wipeMode==1?3:0}
    if(wipeP<.5&&p>.5)sweep(before,wipeAngle(.5)),sweep(wipeAngle(.5),wipeAngle(p));else sweep(before,wipeAngle(p));
    wipeP=p}}}
-function glass(){if(glassWet<=0&&!drops.length)return;BG.set(FB);const snow=season==3,milk=mixc(LT.fog,snow?[230,236,248]:[168,184,206],.6-LT.night*.35),jit=clockT*3|0;
+function glass(){if(glassWet<=0&&!drops.length)return;BG.set(FB);const snow=season==3,milk=mixc(LT.fog,dim(snow?[230,236,248]:[168,184,206]),.6),jit=clockT*3|0;
  if(glassWet>0)for(let y=GY0;y<GY1;y++)for(let x=GX0;x<GX1;x++){const i=y*W+x,a=glassA-mark[i];if(a<=.6)continue;const w=Math.min(1,(a-.6)/9)*glassWet;
   const n=nt(x>>1,(y>>2)+(snow?0:jit)),m=nt((x>>2)+97,(y>>1)+31),sx=clamp(x+((n-.5)*w*16|0),0,W-1),sy=clamp(y+((m-.5)*w*12|0),0,H-1),s=BG[sy*W+sx],k=w*(snow?.5:.4)+(snow&&n>.62?w*.35:0);
   const r=(s&255)+(milk[0]-(s&255))*k,g=(s>>8&255)+(milk[1]-(s>>8&255))*k,b=(s>>16&255)+(milk[2]-(s>>16&255))*k;FB[i]=0xff000000|(b<<16)|(g<<8)|r}
- const white=rgb(mixc([238,244,255],LT.fog,LT.night*.5)),grey=rgb(mixc([188,200,224],LT.fog,LT.night*.5));
+ const white=rgb(mixc(dim([238,244,255]),LT.fog,LT.night*.25)),grey=rgb(mixc(dim([188,200,224]),LT.fog,LT.night*.25));
  for(const d of drops){const R=Math.ceil(d.r),cx=d.x|0,cy=d.y|0;
   if(d.snow){ell(SCR,cx,cy,d.r*1.3,d.r*1.1,grey);ell(SCR,cx-.5,cy-.5,d.r*.8,d.r*.7,white);continue}
   for(let j=-R;j<=R;j++)for(let i=-R;i<=R;i++){const q=(i*i+j*j)/(d.r*d.r);if(q>1.1)continue;const x=cx+i,y=cy+j;if(x<0||y<0||x>=W||y>=H)continue;
@@ -567,7 +577,7 @@ function step(dt){clockT+=dt;if(timeRun){hour+=dt/40;if(hour>=24){hour-=24;moon=
   else if(dist<-45){st.done=true;comfort=1;say('Projel jsi stanici '+st.name)}}
  if(v*3.6>limitAt(pos)+8)comfort=Math.max(0,comfort-dt*.08);if(lever<=-3&&v>3)comfort=Math.max(0,comfort-dt*.1)}
 
-function setView(){V=view?{hz:100,f:330,h:7.8,cx:135,x:-7.2}:{hz:108,f:290,h:3.7,cx:240,x:0}}
+function setView(){V=view?{hz:100,f:330,h:7.8,cx:135,x:-7.2}:{hz:108,f:290,h:3.7,cx:240,x:0};for(const p of parts)place(p,rnd(.8,zFar()))}
 function render(dt){lighting(hour);if(cacheKey!==LT.key){cacheKey=LT.key;cache.clear()}
  camS=view?pos-(LOCO+17):pos;buildOff();
  stepSmoke(dt,v,Math.max(0,lever));
