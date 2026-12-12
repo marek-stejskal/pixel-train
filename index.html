@@ -50,11 +50,13 @@ p{margin:0;text-align:center;color:var(--dim);font-size:14px}
   <label>Oblačnost <output id="oCloud"></output><input type="range" id="dCloud" min="0" max="1" step="0.01"></label>
   <label>Srážky <output id="oRain"></output><input type="range" id="dRain" min="0" max="1" step="0.01"></label>
   <label>Mlha <output id="oFog"></output><input type="range" id="dFog" min="0" max="1" step="0.01"></label>
+  <label>Vítr <output id="oWind"></output><input type="range" id="dWind" min="-20" max="20" step="0.5"></label>
   <label class="ck"><input type="checkbox" id="dStorm"> Blesky</label>
   <label>Čas <output id="oHour"></output><input type="range" id="dHour" min="0" max="23.99" step="0.05"></label>
   <label class="ck"><input type="checkbox" id="dRun" checked> Čas běží</label>
   <label>Měsíc <output id="oMoon"></output><input type="range" id="dMoon" min="0" max="1" step="0.01"></label>
   <div class="row"><button id="dFlash">Blesk teď</button><button id="dStation">Před stanici</button><button id="dClean">Utřít sklo</button></div>
+  <div class="row"><button id="dMeteor">Padající hvězda</button><button id="dPlane">Letadlo</button><button id="dBird">Pták</button><button id="dFlock">Hejno</button></div>
   <div>Snímků za sekundu: <output id="oFps">–</output></div>
  </aside>
  </div>
@@ -126,14 +128,17 @@ const KEYS=[
  [20.2,['101236','22204c','3a2c60','643c6c','a05a70'],'4a3a66',[.46,.44,.62],.75],
  [21.5,['060918','0b1028','131b40','202a55','323f6a'],'26325a',[.30,.36,.55],1],
  [24,['060918','0b1028','131b40','202a55','323f6a'],'26325a',[.30,.36,.55],1]];
-const WX={cloud:.3,rain:0,fog:0,storm:false},PRESETS={'Jasno':[.05,0,0,false],'Polojasno':[.4,0,0,false],'Zataženo':[.9,0,.05,false],'Déšť':[.9,.55,.05,false],'Bouřka':[1,1,.05,true],'Mlha':[.7,0,.85,false]};
-let wxTarget={cloud:.3,rain:0,fog:0,storm:false},wxAuto=true,wxTimer=35,moon=.4,flash=0;
+const WX={cloud:.3,rain:0,fog:0,storm:false,wind:3},PRESETS={'Jasno':[.05,0,0,false,2],'Polojasno':[.4,0,0,false,3.5],'Zataženo':[.9,0,.05,false,5],'Déšť':[.9,.55,.05,false,7],'Bouřka':[1,1,.05,true,15],'Mlha':[.7,0,.85,false,.6]};
+let windSide=1,windNow=0,cloudDrift=0;
+let wxTarget={cloud:.3,rain:0,fog:0,storm:false,wind:3},wxAuto=true,wxTimer=35,moon=.4,flash=0;
 let FS=45,FR=520,FM=.92,VIS=0;
 const moonLit=()=>(1-Math.cos(moon*6.2832))/2;
 function wxName(){return WX.rain>.05?(season==3?'Sněžení':WX.storm?'Bouřka':'Déšť'):WX.fog>.3?'Mlha':WX.cloud>.7?'Zataženo':WX.cloud>.2?'Polojasno':'Jasno'}
-function setWx(name){const[c,r,f,s]=PRESETS[name];wxTarget={cloud:c,rain:r,fog:f,storm:s}}
+function setWx(name){const[c,r,f,s,w]=PRESETS[name];if(Math.random()<.35)windSide=-windSide;wxTarget={cloud:c,rain:r,fog:f,storm:s,wind:w*windSide}}
 function stepWx(dt){if(wxAuto){wxTimer-=dt;if(wxTimer<=0){wxTimer=45+Math.random()*50;const names=Object.keys(PRESETS),w=[3,4,2,3,1.2,1.5];let r=Math.random()*14.7,i=0;while(r>w[i])r-=w[i++];setWx(names[i])}}
- const k=dt*(wxAuto?.09:1.5);for(const p of['cloud','rain','fog'])WX[p]+=clamp(wxTarget[p]-WX[p],-k,k);WX.storm=wxTarget.storm&&WX.rain>.4}
+ const k=dt*(wxAuto?.09:1.5);for(const p of['cloud','rain','fog'])WX[p]+=clamp(wxTarget[p]-WX[p],-k,k);WX.storm=wxTarget.storm&&WX.rain>.4;
+ WX.wind+=clamp(wxTarget.wind-WX.wind,-k*20,k*20);
+ windNow=WX.wind*(1+.3*Math.sin(clockT*.7)+.6*(noise1(clockT*1.3,61)-.5));cloudDrift+=(1.2+windNow*.8)*dt}
 let LT;
 function lighting(h){let i=0;while(h>=KEYS[i+1][0])i++;const a=KEYS[i],b=KEYS[i+1],t=(h-a[0])/(b[0]-a[0]);
  LT={sky:a[1].map((c,k)=>mixc(hex(c),hex(b[1][k]),t)),fog:mixc(hex(a[2]),hex(b[2]),t),amb:a[3].map((v,k)=>lerp(v,b[3][k],t)),night:lerp(a[4],b[4],t)};
@@ -237,7 +242,11 @@ function sky(){const hz=V.hz,haze=clamp(VIS*1.5-.1,0,1),n=LT.sky.length-1;
  const cols=LT.sky.map((c,i)=>mixc(c,LT.fog,haze*(.75+.25*i/n))),cc=cols.map(rgb);
  for(let y=0;y<=hz+1;y++){const v=y/(hz+2)*n,i=Math.min(v|0,n-1),f=clamp((v-i-.3)/.4,0,1);for(let x=0;x<W;x++)FB[y*W+x]=bay(x,y)<f?cc[i+1]:cc[i]}
  const nt_=LT.night,h=hour,clear=clamp(1-WX.cloud*1.05,0,1)*(1-haze);
- if(nt_>.4)for(const[x,y,r]of stars)if(r<nt_*clear*(1.25-moonLit()*.5)&&!(r<.1&&Math.sin(clockT*3+x)>.6))px(SCR,x,y,rgb(mixc(cols[1],[255,244,224],.4+r*.6)));
+ if(nt_>.4)stars.forEach(([x,y,r],i)=>{if(r>=nt_*clear*(1.25-moonLit()*.5))return;
+  const tw=i%4==0?Math.sin(clockT*(2+hash(i,11)*5)+i):0,b=clamp((.4+r*.6)*(1+tw*.75),.08,1),X=((x-heading*90|0)%W+W)%W;
+  px(SCR,X,y,rgb(mixc(cols[1],[255,244,224],b)));
+  if(i%12==0&&tw>.55){const c=rgb(mixc(cols[1],[220,232,255],(tw-.55)*1.6));px(SCR,X-1,y,c);px(SCR,X+1,y,c);px(SCR,X,y-1,c);px(SCR,X,y+1,c)}});
+ drawMeteor();
  const vis=clamp(1.15-WX.cloud,0,1)*(1-haze);
  if(h>5.5&&h<19.8){const u=(h-5.5)/14.3,x=60+u*360,y=hz-8-Math.sin(u*3.14)*70,c=mixc([255,170,110],[255,250,215],clamp(Math.sin(u*3.14)*1.4,0,1));
   if(vis>.05){ell(SCR,x,y,26,26,rgb(mixc(cols[3],c,.3*vis)),.5);ell(SCR,x,y,13,13,rgb(mixc(cols[2],c,clamp(vis*1.6,0,1))))}}
@@ -245,8 +254,44 @@ function sky(){const hz=V.hz,haze=clamp(VIS*1.5-.1,0,1),n=LT.sky.length-1;
  const g=clamp((WX.cloud-.25)/.75,0,1),dk=1-g*.25-(WX.storm?.3:0),sh_=c=>rgb(mixc(c.map(v=>v*dk|0),LT.fog,haze));
  const c1=sh_(mixc(cols[2],[140,130,170],.3*(1-nt_*.6))),c2=sh_(mixc(mixc(cols[3],[255,255,255],.55*(1-g*.65)),cols[1],nt_*.75)),c3=sh_(mixc(mixc(cols[4],[255,255,255],.75*(1-g*.7)),cols[2],nt_*.7));
  const count=(2+WX.cloud*28)*(1-haze);
- clouds.forEach((c,i)=>{const part=clamp(count-i,0,1);if(!part)return;const s=cloudBase[i],x=(((c.x-heading*90-clockT*(1.2+WX.rain*3))%700)+700)%700-110;
+ clouds.forEach((c,i)=>{const part=clamp(count-i,0,1);if(!part)return;const s=cloudBase[i],x=(((c.x-heading*90+cloudDrift)%700)+700)%700-110;
   const X=Math.round(x),Y=Math.round(c.y-s.h);for(let j=0;j<s.h;j++)for(let k=0;k<s.w;k++){const v=s.d[j*s.w+k];if(v&&(part==1||bay(k,j)<part))px(SCR,X+k,Y+j,v==1?c1:v==2?c2:c3)}})}
+/* ---------- život na obloze ---------- */
+let meteor=null,plane=null,birds=[];const nextIn={meteor:5,plane:18,bird:6,flock:20};
+const rnd=(a,b)=>a+Math.random()*(b-a);
+function spawnMeteor(){const d=Math.random()<.5?-1:1;meteor={x:rnd(70,410),y:rnd(18,55),vx:d*rnd(150,260),vy:rnd(55,110),t:0,life:rnd(.6,1.1),h:heading}}
+function spawnPlane(){const d=Math.random()<.5?1:-1;plane={x:d>0?-20:W+20,y:rnd(22,58),vx:d*rnd(11,18),h:heading}}
+function spawnBirds(flock){const d=Math.random()<.5?1:-1,x=d>0?-20:W+20,y=rnd(34,86),n=flock?7+Math.random()*12|0:1,s=flock?rnd(2,4):rnd(3,6.5),sp=rnd(22,38),vee=Math.random()<.55;
+ for(let i=0;i<n;i++){const row=Math.ceil(i/2),side=i%2?1:-1;
+  birds.push({x:x-d*(vee?row*s*2.6:rnd(0,n*s*1.7)),y:y+(vee?side*row*s*1.1:rnd(-n,n)),vx:d*sp,vy:rnd(-1.5,1.5),s:s*rnd(.85,1.1),ph:Math.random()*7,f:rnd(7,11),h:heading})}}
+function stepLife(dt){const night=LT?LT.night:0,calm=!WX.storm&&WX.rain<.25&&WX.fog<.5;
+ const tick=(k,ok,a,b,fn)=>{if((nextIn[k]-=dt)<=0){nextIn[k]=rnd(a,b);if(ok)fn()}};
+ tick('meteor',night>.7&&WX.cloud<.45&&WX.fog<.3,5,18,spawnMeteor);
+ tick('plane',!plane&&WX.cloud<.75&&WX.fog<.4,35,90,spawnPlane);
+ tick('bird',night<.45&&calm,14,40,()=>spawnBirds(false));
+ tick('flock',night<.45&&calm,40,100,()=>spawnBirds(true));
+ if(meteor){meteor.t+=dt;meteor.x+=meteor.vx*dt;meteor.y+=meteor.vy*dt;if(meteor.t>meteor.life)meteor=null}
+ if(plane){plane.x+=plane.vx*dt;const X=plane.x-(heading-plane.h)*90;if(plane.vx>0?X>W+90:X<-90)plane=null}
+ for(const b of birds){const z=1+v*dt*.004;b.x=240+(b.x-240)*z+(b.vx+windNow*.6)*dt;b.y=V.hz+(b.y-V.hz)*z+(b.vy+Math.sin(clockT*2+b.ph)*3)*dt;b.s=Math.min(9,b.s*z);b.age=(b.age||0)+dt}
+ if(night>.6)birds=[];
+ birds=birds.filter(b=>{const X=b.x-(heading-b.h)*90;return b.age===undefined||b.age<40&&!(b.vx>0?X>W+30:X<-30)&&b.y>0})}
+function drawMeteor(){const m=meteor;if(!m)return;const fade=Math.sin(Math.min(1,m.t/m.life)*3.14),X=m.x-(heading-m.h)*90;
+ for(let i=0;i<34;i++){const a=fade*(1-i/34),x=X-m.vx*i*.0022,y=m.y-m.vy*i*.0022;if(y<0||y>V.hz||a<bay(x|0,y|0)*.35)continue;px(SCR,x,y,rgb(mixc(LT.sky[1],[255,250,230],Math.min(1,a*1.3))))}
+ if(fade>.4)rect(SCR,X-1,m.y-1,X+1,m.y+1,rgb([255,255,255]))}
+function drawPlane(){const p=plane;if(!p||WX.cloud>.85||VIS>.6)return;const d=Math.sign(p.vx),x=Math.round(p.x-(heading-p.h)*90),y=Math.round(p.y),n=LT.night;
+ const body=rgb(mixc(LT.sky[1],n>.5?[10,12,22]:[236,240,248],n>.5?.7:.9)),sh_=rgb(mixc(LT.sky[1],n>.5?[8,8,16]:[120,132,160],.75));
+ if(n<.5)for(let i=8;i<70;i++){const a=1-i/70,X=x-d*i;for(const Y of[y,y+1])if(bay(X,Y)<a*(Y==y?.9:.45))px(SCR,X,Y,rgb(mixc(LT.sky[1],[255,255,255],.75)))}
+ rect(SCR,x-5,y,x+6,y+2,body);rect(SCR,x+d*6,y,x+d*6+1,y+1,body);rect(SCR,x-d*5-(d<0?1:0),y-3,x-d*5+(d>0?2:1),y,body);
+ line(SCR,x+d,y+1,x-d*3,y+4,sh_);line(SCR,x+d,y+1,x-d*2,y-1,sh_);
+ if(n>.3){const ph=clockT%1.2,dot=(X,Y,c)=>{rect(SCR,X-1,Y,X+2,Y+1,c);rect(SCR,X,Y-1,X+1,Y+2,c)};
+  if(ph<.35)dot(x-d*2,y+4,rgb([255,50,40]));else if(ph>.6&&ph<.95)dot(x+d*3,y+3,rgb([60,255,110]));
+  if(ph<.07||ph>.14&&ph<.21)dot(x-d*5,y-3,rgb([255,255,255]))}}
+function drawBirds(){const n=LT.night,c=rgb(mixc(lit([38,34,48]),LT.fog,clamp(VIS*1.4,0,.85)));
+ for(const b of birds){const x=b.x-(heading-b.h)*90,y=b.y,s=b.s,w=Math.sin(clockT*b.f+b.ph),ty=y-w*s*.75,my=y-w*s*.2-s*.15;
+  if(x<-12||x>W+12)continue;
+  for(const e of[-1,1]){line(SCR,x,y,x+e*s*.6,my,c,s>4.5?2:1);line(SCR,x+e*s*.6,my,x+e*s*1.35,ty,c)}
+  if(s>3.5){rect(SCR,x-1,y,x+2,y+2,c);px(SCR,x+Math.sign(b.vx)*2,y,c)}}}
+
 function ridges(){const w=season==3;
  const L=[[hz=>hz-10,34,90,w?'c8d4ec':'8fb2cc',.62,0,120],[hz=>hz-1,24,70,w?'8c9cc0':'5c9080',.3,3,220],[hz=>hz+2,9,40,w?'5a6a90':season==2?'7a5a34':'3f6c48',.08,4,330]];
  L.forEach(([by,amp,sc,col,air,tr,sp],li)=>{const base=by(V.hz),haze=mixc(LT.sky[2],LT.sky[3],.55),c=mixc(mixc(lit(hex(col)),haze,air),LT.fog,clamp(VIS*1.7-.1,0,1)),cc=rgb(c),hi=rgb(mixc(c,LT.sky[4],.3));
@@ -383,8 +428,8 @@ function smoke(){const front=camS+(view?LOCO-12.4+28.6:2);
   const col=(c)=>rgb(mixc(mixc(hex(c),LT.sky[3],.3),LT.sky[1],n*.6));
   ell(SCR,a,b,r,r,col('8a86a0'),di);ell(SCR,a-r*.16,b-r*.2,r*.76,r*.76,col('c4bccc'),di);ell(SCR,a-r*.34,b-r*.4,r*.4,r*.4,col('f8f0ee'),di)})}}
 let puffT=0;
-function stepSmoke(dt,v,power){puffT-=dt;if(puffT<=0&&view){puffT=clamp(1.4/(v+4),.06,.3);puffs.push({d:camS+LOCO+16.2,x:(Math.random()-.5)*.3,y:4.6,r:.25+power*.05,age:0,life:2.1+Math.random()*.6})}
- for(const p of puffs){p.age+=dt;p.d+=Math.max(0,v*(1-p.age*.55))*dt;p.y+=dt*(2.1-p.age*.55);p.x+=dt*(1.2+Math.sin(p.d)*.5)*p.age*.7;p.r+=dt*.27}
+function stepSmoke(dt,v,power){puffT-=dt;if(puffT<=0&&view){puffT=clamp(.8/(v+4),.025,.2);puffs.push({d:camS+LOCO+16.2,x:(Math.random()-.5)*.3,y:4.6,r:.25+power*.05,age:0,life:2.1+Math.random()*.6})}
+ for(const p of puffs){p.age+=dt;p.d+=Math.max(0,v*(1-p.age*.55))*dt;p.y+=dt*(2.1-p.age*.55);p.x+=dt*(windNow*.8+Math.sin(p.d)*.4)*Math.min(1,p.age);p.r+=dt*.27}
  puffs=puffs.filter(p=>p.age<p.life&&p.d>camS+5)}
 
 /* ---------- kabina ---------- */
@@ -405,7 +450,7 @@ function mkCab(){const s=Surf(W,H),C=h=>rgb(mixc(lit(hex(h)),hex(h),.22)),body=C
  return s}
 function needle(cx,cy,r,v){const a=(140+clamp(v,0,1)*260)*Math.PI/180;line(SCR,cx,cy,cx+Math.cos(a)*(r-5),cy+Math.sin(a)*(r-5),rgb(hex('c0392b')),2);ell(SCR,cx,cy,2.5,2.5,rgb(hex('2a2a30')))}
 function drawCab(){if(cabKey!==LT.key){cabKey=LT.key;cab=mkCab()}
- const sway=Math.round(Math.sin(wheel*.5)*Math.min(1,v/15)*.6);blit(cab,0,sway);
+ const sway=Math.round(Math.sin(wheel*.5)*Math.min(1,v/15)*.6);blit(cab,0,sway);if(sway<0)FB.copyWithin((H-1)*W,(H-2)*W,(H-1)*W);
  needle(240,236+sway,26,v*3.6/120);needle(176,240+sway,18,.55+lever*.07+Math.sin(clockT*2)*.01);needle(304,240+sway,18,.1+Math.max(0,lever)*.19);
  [['4cff7a',lever>0],['ffc93a',v*3.6>limitAt(camS)+3],['ff4a3a',lever<0],['6ac8ff',auto]].forEach(([c,on],i)=>{const x=356+i*17;rect(SCR,x-1,222+sway,x+12,235+sway,rgb(hex('0e1114')));rect(SCR,x+1,224+sway,x+10,233+sway,rgb(mixc([0,0,0],hex(c),on?1:.3)));if(on)px(SCR,x+3,226+sway,0xffffffff)});
  const t=lever/4;line(SCR,78,250+sway,78-t*10,228-t*6+sway,rgb(hex('c9ced6')),4);ell(SCR,78-t*10,222-t*8+sway,7,7,rgb(hex('c0392b')));ell(SCR,76-t*10,220-t*8+sway,2.5,2.5,rgb(hex('ff8a70')));
@@ -413,13 +458,30 @@ function drawCab(){if(cabKey!==LT.key){cabKey=LT.key;cab=mkCab()}
  for(const x0 of[8,15])for(let i=0;i<16;i++)if(bay(i,x0)>i/22)px(SCR,x0+Math.sin(i*.55-clockT*3)*2.4,178-i+sway,rgb([205,210,215]))}
 
 /* ---------- srážky, čelní sklo a stěrače ---------- */
-function weather(){const I=WX.rain;if(I<.02)return;const snow=season==3;
- if(snow){for(let i=0,n=I*800|0;i<n;i++){const sp=.4+hash(i,9);let x=hash(i,1)*W+Math.sin(clockT+i)*4,y=(hash(i,2)*H+clockT*22*sp)%H;
-   const k=1+((clockT*v*.012*sp+hash(i,3))%1)*1.2*Math.min(1,v/12);x=240+(x-240)*k;y=V.hz+(y-V.hz)*k;
-   const c=rgb(mixc([232,240,255],LT.sky[2],hash(i,4)*.5+LT.night*.3));px(SCR,x,y,c);if(hash(i,5)>.8){px(SCR,x+1,y,c);px(SCR,x,y+1,c);px(SCR,x+1,y+1,c)}}}
- else{const c=rgb(mixc(LT.sky[4],[200,214,240],.55-LT.night*.3)),c2=rgb(mixc(LT.sky[3],[170,188,220],.4-LT.night*.2));
-  for(let i=0,n=I*520|0;i<n;i++){const sp=.8+hash(i,9)*.5,y=(hash(i,2)*310+clockT*330*sp)%310-30,x=(hash(i,1)*560+y*.18)%560-40;
-   const dx=(x-240)*Math.min(.06,v*.003),len=5+I*7;line(SCR,x,y,x+1.6+dx*len/8,y+len,i&1?c:c2)}}}
+/* Srážky jsou částice v prostoru před kamerou (metry). Vlak proti nim jede rychlostí v,
+   takže při rychlé jízdě letí od úběžníku ke krajům a šmouha ukazuje dráhu za krátkou expozici. */
+const PN=6500,parts=Array.from({length:PN},()=>({x:0,y:0,z:0,k:Math.random()}));let splashes=[];
+const ZF=30,spanX=z=>3+z*.9,spanY=z=>1.5+V.h+z*.4;
+const midX=z=>(240-V.cx)/V.f*z; /* střed záběru leží mimo úběžník (pohled zezadu) */
+function place(p,z){p.z=z;p.x=midX(z)+rnd(-spanX(z),spanX(z));p.y=rnd(0,spanY(z))}
+for(const p of parts){const z=rnd(.8,30);p.z=z;p.x=rnd(-(3+z*.9),3+z*.9);p.y=rnd(0,5+z*.4)}
+const partVel=p=>{const snow=season==3;return[windNow*(.8+p.k*.4)+(snow?Math.sin(clockT*(1.5+p.k*2)+p.k*40)*.8:0),snow?.9+p.k*.9:9+p.k*3]};
+const partCount=()=>Math.min(PN,WX.rain*(season==3?6500:5500))|0;
+function stepParts(dt){const n=partCount(),turn=kappa(pos)*v;
+ for(let i=0;i<n;i++){const p=parts[i],[vx,fall]=partVel(p);p.x+=(vx-turn*p.z)*dt;p.y-=fall*dt;p.z-=v*dt;
+  if(p.z<.8){place(p,p.z+ZF-.8);if(p.z<.8)p.z=rnd(.8,ZF);continue}
+  if(p.y<0){if(season!=3&&p.z<16&&splashes.length<90&&p.k<.4)splashes.push({x:p.x,z:p.z,t:.13});p.y+=spanY(p.z)}
+  const sx=spanX(p.z),dx=p.x-midX(p.z);if(dx>sx||dx<-sx)p.x-=Math.floor((dx+sx)/(2*sx))*2*sx}
+ for(const s of splashes){s.t-=dt;s.z-=v*dt}splashes=splashes.filter(s=>s.t>0&&s.z>1)}
+function weather(){const n=partCount();if(n<10)return;const snow=season==3,T=snow?.045:.036,turn=kappa(pos)*v,fc=LT.night*.3;
+ const tones=(snow?[[244,248,255],[206,218,240],[170,184,214]]:[[218,230,250],[174,192,224],[140,158,196]]).map(c=>rgb(mixc(mixc(c,LT.sky[3],fc+(snow?0:.18)),LT.fog,WX.fog*.4)));
+ for(let i=0;i<n;i++){const p=parts[i],z=p.z,sx=V.cx+V.f*p.x/z,sy=V.hz+V.f*(V.h-p.y)/z;if(sx<-20||sx>W+20||sy<-20||sy>H+20)continue;
+  const[vx,fall]=partVel(p),z0=z+v*T,x0=p.x-(vx-turn*z)*T;let ax=V.cx+V.f*x0/z0,ay=V.hz+V.f*(V.h-p.y-fall*T)/z0;
+  const dx=sx-ax,dy=sy-ay,len=Math.hypot(dx,dy),max=snow?22:44;if(len>max){ax=sx-dx/len*max;ay=sy-dy/len*max}
+  const c=tones[z<7?0:z<16?1:2];
+  if(snow){const s=clamp(Math.round(V.f*.022/z),1,4);if(len>s+1)line(SCR,ax,ay,sx,sy,z<9?tones[1]:tones[2]);rect(SCR,sx-s/2,sy-s/2,sx+s/2,sy+s/2,c)}
+  else line(SCR,ax,ay,sx,sy,c,z<2.5?2:1)}
+ if(!snow)for(const s of splashes){const x=V.cx+V.f*s.x/s.z,y=V.hz+V.f*V.h/s.z,w=s.t>.07?1:2;px(SCR,x-w,y-w,tones[1]);px(SCR,x+w,y-w,tones[1]);px(SCR,x,y-w-1,tones[0])}}
 
 const GX0=18,GX1=462,GY0=14,GY1=201,mark=new Float32Array(W*H),BG=new Uint32Array(W*H);
 let glassA=0,glassWet=0,drops=[],dropAcc=0;
@@ -434,8 +496,9 @@ function sweep(a0,a1){const lo=Math.min(a0,a1)-.02,hi=Math.max(a0,a1)+.02;
 function stepGlass(dt){const I=WX.rain,snow=season==3;
  if(I>.02){glassA+=I*dt*(1+v*.025);glassWet=Math.min(1,glassWet+dt*.5);dropAcc+=I*dt*(snow?28:70)*(1+v*.06)}else glassWet=Math.max(0,glassWet-dt*.07);
  while(dropAcc>=1){dropAcc--;if(drops.length<900){const big=Math.random()<.14;drops.push({x:GX0+Math.random()*(GX1-GX0),y:GY0+Math.random()*(GY1-GY0),r:big?2.4+Math.random()*1.4:.9+Math.random()*1.1,snow,age:0})}}
- for(const d of drops){d.age+=dt;if(d.snow&&(d.age>3.5||season!=3))d.snow=false;if(!d.snow&&d.r>2.6)d.y+=dt*(v>14?-14:9)*(d.r-2)}
- drops=drops.filter(d=>d.y>GY0&&d.y<GY1&&(I>.02||Math.random()>dt*.12))
+ for(const d of drops){d.age+=dt;if(d.snow&&(d.age>3.5||season!=3))d.snow=false;if(!d.snow&&d.r>1.3){const air=clamp((v-5)/22,0,1),out=air*(d.r-1)*18;
+   d.x+=((d.x-240)/240*out*1.6+windNow*.35*(d.r-1))*dt;d.y+=((d.y-240)/200*out+(1-air)*9*Math.max(0,d.r-2))*dt}}
+ drops=drops.filter(d=>d.y>GY0&&d.y<GY1&&d.x>GX0&&d.x<GX1&&(I>.02||Math.random()>dt*.12))
  if(wipeMode||wipeP>0){const period=wipeMode==3?.85:wipeMode==2?1.7:1.4;
   if(wipeP==0&&wipeWait>0)wipeWait-=dt;
   else{const before=wipeAngle(wipeP);let p=wipeP+dt/period;const turn=(wipeP<.5&&p>=.5)||p>=1;
@@ -475,7 +538,7 @@ function autopilot(){const st=nextStation();let target=Math.min(limitAt(pos),lim
  if(dwell>0||st&&st.red&&!st.green&&st.s-pos<6)target=0;
  const e=target-v;lever=target==0?-2:e>3?4:e>1?2:e>.2?1:e>-.3?0:e>-1?-1:e>-2.5?-2:-3}
 function step(dt){clockT+=dt;if(timeRun){hour+=dt/40;if(hour>=24){hour-=24;moon=(moon+1/29.5)%1}}
- stepWx(dt);stepGlass(dt);stepStorm(dt);
+ stepWx(dt);stepGlass(dt);stepStorm(dt);stepParts(dt);stepLife(dt);
  if(msgT>0){msgT-=dt;if(msgT<=0)$('msg').hidden=true}
  ensureStations(pos+2500);
  if(auto)autopilot();
@@ -496,7 +559,7 @@ function setView(){V=view?{hz:100,f:330,h:7.8,cx:135,x:-7.2}:{hz:108,f:290,h:3.7
 function render(dt){lighting(hour);if(cacheKey!==LT.key){cacheKey=LT.key;cache.clear()}
  camS=view?pos-(LOCO+17):pos;buildOff();
  stepSmoke(dt,v,Math.max(0,lever));
- sky();ridges();groundLUT();ground();
+ sky();drawPlane();ridges();drawBirds();groundLUT();ground();
  objs=[];world();
  if(view)smoke();objs.sort((a,b)=>b[0]-a[0]);
  if(view){const behind=o=>o[2]||o[0]>=LOCO+17;for(const o of objs)if(behind(o))o[1]();loco();for(const o of objs)if(!behind(o))o[1]()}
@@ -532,10 +595,13 @@ addEventListener('keydown',e=>{const k=e.key.toLowerCase(),a={arrowup:'up',w:'up
 const phase=()=>['Nov','Dorůstající srpek','První čtvrt','Dorůstá','Úplněk','Couvá','Poslední čtvrt','Ubývající srpek'][Math.round(moon*8)%8];
 function syncDbg(){const set=(id,val,out,txt)=>{if(document.activeElement!==$(id))$(id).value=val;$(out).textContent=txt};
  set('dCloud',WX.cloud,'oCloud',Math.round(WX.cloud*100)+' %');set('dRain',WX.rain,'oRain',Math.round(WX.rain*100)+' %');set('dFog',WX.fog,'oFog',Math.round(WX.fog*100)+' %');
+ set('dWind',WX.wind,'oWind',Math.abs(WX.wind).toFixed(0)+' m/s '+(WX.wind<-.4?'◄':WX.wind>.4?'►':''));
  set('dHour',hour,'oHour',String(hour|0).padStart(2,'0')+':'+String((hour%1)*60|0).padStart(2,'0'));set('dMoon',moon,'oMoon',phase()+', '+Math.round(moonLit()*100)+' %');
  $('dStorm').checked=wxTarget.storm;$('dAutoW').checked=wxAuto;$('dRun').checked=timeRun}
 const manual=()=>{if(wxAuto){wxAuto=false;wxTarget={...WX}}};
 for(const[id,key]of[['dCloud','cloud'],['dRain','rain'],['dFog','fog']])$(id).addEventListener('input',e=>{manual();wxTarget[key]=WX[key]=+e.target.value;syncDbg()});
+$('dWind').addEventListener('input',e=>{manual();wxTarget.wind=WX.wind=+e.target.value;syncDbg()});
+$('dMeteor').addEventListener('click',spawnMeteor);$('dPlane').addEventListener('click',spawnPlane);$('dBird').addEventListener('click',()=>spawnBirds(false));$('dFlock').addEventListener('click',()=>spawnBirds(true));
 $('dStorm').addEventListener('change',e=>{manual();wxTarget.storm=e.target.checked;if(e.target.checked&&wxTarget.rain<.6)wxTarget.rain=.8;syncDbg()});
 $('dAutoW').addEventListener('change',e=>{wxAuto=e.target.checked;wxTimer=20});
 $('dRun').addEventListener('change',e=>timeRun=e.target.checked);
@@ -549,5 +615,5 @@ let last=null,leverShown=99,fpsN=0,fpsT=0;
 function frame(t){const dt=last===null?1/60:Math.min(.05,(t-last)/1000);if(last!==null){fpsN++;fpsT+=(t-last)/1000;if(fpsT>.5){$('oFps').textContent=Math.round(fpsN/fpsT);fpsN=fpsT=0}}last=t;step(dt);soundStep(dt);render(dt);
  if(lever!==leverShown){leverShown=lever;showLever()}hudT-=dt;if(hudT<=0){hudT=.15;hud()}requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
-window.game={set(o){if('wx'in o){wxAuto=false;setWx(o.wx);Object.assign(WX,wxTarget)}if('moon'in o)moon=o.moon;if('wipe'in o)setWiper(o.wipe);if('pos'in o)pos=o.pos;if('hour'in o)hour=o.hour;if('season'in o)season=o.season;if('view'in o){view=o.view;setView()}},state:()=>({pos,v,score,lever}),run(sec){for(let i=0;i<sec*30;i++){step(1/30);if(i%3==0){camS=view?pos-31.5:pos;stepSmoke(.1,v,Math.max(0,lever))}}},render:()=>{const t=performance.now();for(let i=0;i<20;i++)render(1/60);return (performance.now()-t)/20}};
+window.game={spawn(k){({meteor:spawnMeteor,plane:spawnPlane,bird:()=>spawnBirds(false),flock:()=>spawnBirds(true)})[k]()},set(o){if('v'in o){v=o.v;auto=false;lever=0}if('wx'in o){wxAuto=false;setWx(o.wx);Object.assign(WX,wxTarget)}if('moon'in o)moon=o.moon;if('wipe'in o)setWiper(o.wipe);if('pos'in o)pos=o.pos;if('hour'in o)hour=o.hour;if('season'in o)season=o.season;if('view'in o){view=o.view;setView()}},state:()=>({pos,v,score,lever}),run(sec){for(let i=0;i<sec*30;i++){step(1/30);if(i%3==0){camS=view?pos-31.5:pos;stepSmoke(.1,v,Math.max(0,lever))}}},render:()=>{const t=performance.now();for(let i=0;i<20;i++)render(1/60);return (performance.now()-t)/20}};
 </script>
