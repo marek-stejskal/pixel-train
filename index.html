@@ -30,6 +30,9 @@ button[aria-pressed=true]{border-color:var(--brass);color:#ffd88a}
 #wrap{display:flex;gap:10px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
 #wrap #stage{flex:1 1 520px;margin:0}
 #dbg{flex:0 0 270px;background:var(--panel);border:2px solid var(--edge);padding:10px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+#dbg h2{margin:4px 0 0;font-size:15px;color:var(--brass);border-bottom:2px solid var(--edge)}
+#dbg label.sel{display:flex;justify-content:space-between;align-items:center}
+#dbg select{font:500 14px var(--f);background:var(--bg);color:var(--fg);border:2px solid var(--edge)}
 #dbg label{display:grid;grid-template-columns:1fr auto;gap:2px 8px}
 #dbg input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--brass)}
 #dbg label.ck{display:flex;gap:8px;align-items:center}
@@ -45,6 +48,12 @@ p{margin:0;text-align:center;color:var(--dim);font-size:14px}
   <div id="hud"><div class="box" id="hSpeed"></div><div class="box" id="hNext"></div><div class="box" id="hClock"></div><div class="box" id="msg" hidden></div></div>
  </div>
  <aside id="dbg" hidden aria-label="Debug menu">
+  <h2>Krajina</h2>
+  <label class="sel">Období <select id="dSeason"><option value="0">Jaro</option><option value="1">Léto</option><option value="2">Podzim</option><option value="3">Zima</option></select></label>
+  <label>Dohled terénu <output id="oTerr"></output><input type="range" id="dTerr" min="100" max="2000" step="50"></label>
+  <label>Dohled stromů <output id="oTreeD"></output><input type="range" id="dTreeD" min="50" max="1200" step="10"></label>
+  <label>Hustota stromů <output id="oDens"></output><input type="range" id="dDens" min="0" max="4" step="0.1"></label>
+  <h2>Počasí a čas</h2>
   <div class="row" id="dPresets"></div>
   <label class="ck"><input type="checkbox" id="dAutoW" checked> Počasí se mění samo</label>
   <label>Oblačnost <output id="oCloud"></output><input type="range" id="dCloud" min="0" max="1" step="0.01"></label>
@@ -68,12 +77,11 @@ p{margin:0;text-align:center;color:var(--dim);font-size:14px}
   <button id="bWipe">Stěrače: vyp</button>
   <button id="bView">Pohled</button>
   <button id="bTime">Čas +3 h</button>
-  <button id="bSeason">Období</button>
   <button id="bAuto" aria-pressed="true">Autopilot</button>
   <button id="bSound" aria-pressed="false">Zvuk</button>
   <button id="bDbg" aria-pressed="false">Debug</button>
  </div>
- <p id="help">Šipky nahoru a dolů: plyn a brzda · V stěrače · H houkačka · C pohled · T čas · R období · A autopilot · M zvuk · D debug. Zastav co nejblíž značce STOP.</p>
+ <p id="help">Šipky nahoru a dolů: plyn a brzda · V stěrače · H houkačka · C pohled · T čas · A autopilot · M zvuk · D debug. Zastav co nejblíž značce STOP.</p>
 </main>
 <script>
 "use strict";
@@ -132,6 +140,7 @@ const WX={cloud:.3,rain:0,fog:0,storm:false,wind:3},PRESETS={'Jasno':[.05,0,0,fa
 let windSide=1,windNow=0,cloudDrift=0;
 let wxTarget={cloud:.3,rain:0,fog:0,storm:false,wind:3},wxAuto=true,wxTimer=35,moon=.4,flash=0;
 let FS=45,FR=520,FM=.92,VIS=0;
+const GFX={terr:600,trees:480,dens:1}; /* dohled v metrech za jasna, hustota = násobek */
 const moonLit=()=>(1-Math.cos(moon*6.2832))/2;
 function wxName(){return WX.rain>.05?(season==3?'Sněžení':WX.storm?'Bouřka':'Déšť'):WX.fog>.3?'Mlha':WX.cloud>.7?'Zataženo':WX.cloud>.2?'Polojasno':'Jasno'}
 function setWx(name){const[c,r,f,s,w]=PRESETS[name];if(Math.random()<.35)windSide=-windSide;wxTarget={cloud:c,rain:r,fog:f,storm:s,wind:w*windSide}}
@@ -147,8 +156,9 @@ function lighting(h){let i=0;while(h>=KEYS[i+1][0])i++;const a=KEYS[i],b=KEYS[i+
  LT.sky=LT.sky.map(grey);LT.fog=grey(LT.fog);
  LT.amb=LT.amb.map(v=>v*(1-over*.2-storm*.18)*lerp(1,lerp(.34,1.2,ml),night));
  VIS=Math.max(WX.fog,WX.rain*.42,c*.06);FS=lerp(45,5,VIS);FR=lerp(520,75,Math.sqrt(VIS))*(1-.45*clamp(WX.fog*1.3-.3,0,1));FM=lerp(.92,1,VIS);
+ const tk=GFX.terr/600;FS*=tk;FR*=tk;if(tk<1)FM=lerp(1,FM,clamp((GFX.terr-150)/450,0,1));
  if(WX.fog>.05)LT.fog=mixc(LT.fog,[190,196,204].map(v=>v*lerp(1,lerp(.12,.3,ml),night)|0),clamp(WX.fog*.8,0,1));
- LT.key=[Math.round(h*6),season,Math.round(c*10),storm,Math.round(ml*8),Math.round(VIS*14)].join()}
+ LT.key=[Math.round(h*6),season,Math.round(c*10),storm,Math.round(ml*8),Math.round(VIS*14),GFX.terr].join()}
 const lit=c=>[c[0]*LT.amb[0]|0,c[1]*LT.amb[1]|0,c[2]*LT.amb[2]|0];
 const fogT=z=>Math.round(clamp((z-FS)/FR,0,1)*8)/8*FM;
 const sh=(h,z=0)=>rgb(mixc(lit(typeof h=='string'?hex(h):h),LT.fog,fogT(z)));
@@ -200,17 +210,17 @@ function mips(kind,variant){const k=kind+variant+'.'+season;let m=bases.get(k);
  if(!m){const se=SE(),sz=MASTER[kind];let s=kind=='tree'?mkTree(sz,se.trees[variant%se.trees.length],variant*97+11):kind=='pine'?mkPine(sz,season==3,variant*31+3):mkBush(sz,se.bush);
   m=[{s,hp:sz,key:k}];for(let h=sz/2;h>=8;h/=2){s=halve(s);m.push({s,hp:h,key:k})}bases.set(k,m)}
  return m}
-function blitScaled(src,cx,by,sc){const w=Math.round(src.w*sc),h=Math.round(src.h*sc);if(w<1||h<1)return;
+function blitScaled(src,cx,by,sc,fade=1){const w=Math.round(src.w*sc),h=Math.round(src.h*sc);if(w<1||h<1)return;
  const x=Math.round(cx-w/2),y=Math.round(by)-h+Math.max(1,Math.round(2*sc));
  const x0=Math.max(0,-x),x1=Math.min(w,W-x),y0=Math.max(0,-y),y1=Math.min(h,H-y),fx=src.w/w,fy=src.h/h;
- for(let j=y0;j<y1;j++){const row=((j+.5)*fy|0)*src.w;let di=(y+j)*W+x+x0;for(let i=x0;i<x1;i++,di++){const c=src.d[row+((i+.5)*fx|0)];if(c)FB[di]=c}}}
-function drawPlant(kind,variant,hp,z,cx,by){const m=mips(kind,variant);let i=m.length-1;while(i>0&&m[i].hp<hp)i--;
+ for(let j=y0;j<y1;j++){const row=((j+.5)*fy|0)*src.w;let di=(y+j)*W+x+x0;for(let i=x0;i<x1;i++,di++){const c=src.d[row+((i+.5)*fx|0)];if(c&&(fade>=1||bay(x+i,y+j)<fade))FB[di]=c}}}
+function drawPlant(kind,variant,hp,z,cx,by,fade){const m=mips(kind,variant);let i=m.length-1;while(i>0&&m[i].hp<hp)i--;
  const lv=m[i],k=lv.key+'/'+lv.hp+'/'+fogT(z);let s=cache.get(k);if(!s){s=tinted(lv.s,z);cache.set(k,s)}
- blitScaled(s,cx,by,hp/lv.hp)}
+ blitScaled(s,cx,by,hp/lv.hp,fade)}
 
 /* ---------- trať a svět ---------- */
 const kappa=d=>{if(d<120)return 0;const a=noise1(d/260,3)-.5,b=noise1(d/90,4)-.5;return (Math.abs(a)>.12?(a-Math.sign(a)*.12)*.0042:0)+b*.00025};
-const OFF=new Float32Array(1400);let camS=0,V={hz:108,f:290,h:3.7,cx:240,x:0},view=0;
+const OFF=new Float32Array(2600);let camS=0,V={hz:108,f:290,h:3.7,cx:240,x:0},view=0;
 function buildOff(){let dx=0,x=0;for(let i=0;i<OFF.length;i++){OFF[i]=x;dx+=kappa(camS+i*.5)*.5;x+=dx*.5}}
 const off=z=>{const i=clamp(z*2,0,OFF.length-2),j=i|0;return OFF[j]+(OFF[j+1]-OFF[j])*(i-j)};
 const P=(x,y,z)=>[V.cx+V.f*(x-V.x+off(z))/z,V.hz+V.f*(V.h-y)/z];
@@ -294,7 +304,7 @@ function drawBirds(){const n=LT.night,c=rgb(mixc(lit([38,34,48]),LT.fog,clamp(VI
 
 function ridges(){const w=season==3;
  const L=[[hz=>hz-10,34,90,w?'c8d4ec':'8fb2cc',.62,0,120],[hz=>hz-1,24,70,w?'8c9cc0':'5c9080',.3,3,220],[hz=>hz+2,9,40,w?'5a6a90':season==2?'7a5a34':'3f6c48',.08,4,330]];
- L.forEach(([by,amp,sc,col,air,tr,sp],li)=>{const base=by(V.hz),haze=mixc(LT.sky[2],LT.sky[3],.55),c=mixc(mixc(lit(hex(col)),haze,air),LT.fog,clamp(VIS*1.7-.1,0,1)),cc=rgb(c),hi=rgb(mixc(c,LT.sky[4],.3));
+ L.forEach(([by,amp,sc,col,air,tr,sp],li)=>{const base=by(V.hz),haze=mixc(LT.sky[2],LT.sky[3],.55),c=mixc(mixc(lit(hex(col)),haze,air),LT.fog,clamp(Math.max(VIS*1.7-.1,(450-GFX.terr)/380),0,1)),cc=rgb(c),hi=rgb(mixc(c,LT.sky[4],.3));
   for(let x=0;x<W;x++){const u=x+heading*sp+li*999;let t=base-(noise1(u/sc,li+20)*amp+noise1(u/sc*3,li+25)*amp*.3)|0;if(tr){const q=Math.floor(u);t-=hash(q,li,4)*tr|0;if(((q%5)+5)%5==2)t-=2}
    for(let y=Math.max(0,t);y<=V.hz+1;y++)FB[y*W+x]=y==t?hi:cc}})}
 
@@ -334,8 +344,8 @@ function ground(){const hz=V.hz,f=V.f,head=LT.night>.3&&view==0;
 let objs=[];const add=(z,fn,r)=>objs.push([z,fn,r]);
 const qp=(p,c)=>poly(SCR,p.map(q=>P(q[0],q[1],q[2])),c);
 const ln=(a,b,c,w)=>{const p=P(...a),q=P(...b);line(SCR,p[0],p[1],q[0],q[1],c,w)};
-function sprAt(kind,v,x,z,h){add(z,()=>{const hp=V.f*h/z;if(hp<2.5)return;const[bx,by]=P(x,0,z);
- if(bx+hp<0||bx-hp>W)return;drawPlant(kind,v,hp,z,bx,by)},x>1.5)}
+function sprAt(kind,v,x,z,h){add(z,()=>{const hp=V.f*h/z;if(hp<1.2)return;const[bx,by]=P(x,0,z);
+ if(bx+hp<0||bx-hp>W)return;drawPlant(kind,v,hp,z,bx,by,clamp((GFX.trees-z)/(GFX.trees*.15),0,1))},x>1.5)}
 function house(x,z,seed,w=6,h=3.2,dep=7){add(z,()=>{const wall=['eadbb2','f0e6d2','d9b98a','cfd8c8','d8a890'][hash(seed,1)*5|0],roof=['b0452f','8a3a3a','c0603a','6a5a68'][hash(seed,2)*4|0];
  const x0=x-w/2,x1=x+w/2,side=x0-V.x+off(z)>0?x0:x1,rc=season==3?'dfe8f4':roof,rh=h+w*.42,on=LT.night>.35&&hash(seed,3)<.8;
  const win=on?glowc('ffd36a',z):sh('3d5a73',z),dk=c=>mixc(hex(c),[40,30,60],.35);
@@ -377,12 +387,14 @@ function station(st){const a=st.s-camS-70,b=st.s-camS+14;if(b<4||a>520)return;co
  if(st.s-camS+10>5&&st.s-camS+10<300)board(4.4,st.s-camS+10,'STOP','d83a30','ffffff');
  const sg=st.s-camS+22;if(sg>5&&sg<520)signal(-3.9,sg,st.red&&!st.green?'r':'g');
  const pre=st.s-camS-260;if(pre>5&&pre<520)signal(-3.9,pre,st.red&&!st.green?'y':'g')}
-function world(){const C=16,first=Math.floor(camS/C),FAR=480;
- for(let n=first;n<first+FAR/C+1;n++){const d0=n*C,bio=biomeAt(d0),st=nearStation(d0+8),R=mulberry(n*7919+13);
-  const cnt=bio=='forest'?18:bio=='village'?5:bio=='water'?5:6;
+function trees(){const C=16,first=Math.floor(camS/C),far=GFX.trees;
+ for(let n=first;n<=first+far/C+1;n++){const d0=n*C,bio=biomeAt(d0),st=nearStation(d0+8),R=mulberry(n*7919+13);
+  const cnt=Math.floor((bio=='forest'?18:bio=='village'||bio=='water'?5:6)*GFX.dens+hash(n,3,17));
   for(let i=0;i<cnt;i++){const d=d0+R()*C,side=R()<.5?-1:1,x=side*(bio=='forest'?8+R()*R()*60:10+R()*85),h=3.5+R()*5,v=R()*4|0,z=d-camS,pine=R()<(bio=='forest'?.65:.18);
-   if(z<3.5||z>FAR)continue;if(st&&x>-14&&x<34)continue;if(x>9&&x<40&&riverW(d)>0)continue;if(bio=='village'&&x<-14&&x>-75)continue;
-   sprAt(pine?'pine':'tree',v,x,z,pine?h*1.25:h)}
+   if(z<3.5||z>far)continue;if(st&&x>-14&&x<34)continue;if(x>9&&x<40&&riverW(d)>0)continue;if(bio=='village'&&x<-14&&x>-75)continue;
+   sprAt(pine?'pine':'tree',v,x,z,pine?h*1.25:h)}}}
+function world(){const C=16,first=Math.floor(camS/C),FAR=480;trees();
+ for(let n=first;n<first+FAR/C+1;n++){const d0=n*C,bio=biomeAt(d0),st=nearStation(d0+8),R=mulberry(n*104729+7);
   for(let i=0;i<5;i++){const d=d0+R()*C,x=(R()<.5?-1:1)*(3.3+R()*1.7),h=.12+R()*.3,z=d-camS;if(z<4||z>90||(st&&x>2))continue;sprAt('bush',0,x,z,h)}
   const fl=SE().flowers;if(fl)for(let i=0;i<7;i++){const d=d0+R()*C,x=(R()<.5?-1:1)*(2.9+R()*2.4),col=fl[R()*4|0],z=d-camS;if(z<5||z>45||(st&&x>2))continue;add(z,()=>{const[a,b]=P(x,.25,z),k=z<16?2:1;rect(SCR,a,b,a+k,b+k,sh(col))})}
   if(bio=='village'&&!st){const z=d0+4-camS;if(z>6&&z<FAR){if(n%2==0)house(-22-R()*16,z,n);if(n%3==0)house(-45-R()*25,z+6,n+5000);if(R()<.4)house(20+R()*24,z+3,n+9000);if(n%26==13)church(-52,z,n)}}
@@ -588,20 +600,23 @@ function soundStep(dt){rainSound();if(!sound||!AC||v<.5)return;chuffT-=dt;clackT
 
 /* ---------- ovládání ---------- */
 function pull(d){auto=false;lever=clamp(lever+d,-3,4);showLever()}
-const acts={up:()=>pull(1),down:()=>pull(-1),horn,view:()=>{view^=1;puffs=[];setView()},time:()=>{hour=(hour+3)%24},season:()=>{season=(season+1)%4;say(SE().name,1.5)},
+const acts={up:()=>pull(1),down:()=>pull(-1),horn,view:()=>{view^=1;puffs=[];setView()},time:()=>{hour=(hour+3)%24},season:()=>{season=(season+1)%4;say(SE().name,1.5);if(!$('dbg').hidden)syncDbg()},
  auto:()=>{auto=!auto;showLever()},wipe:()=>setWiper((wipeMode+1)%4),dbg:()=>{const d=$('dbg');d.hidden=!d.hidden;$('bDbg').setAttribute('aria-pressed',!d.hidden);if(!d.hidden)syncDbg()},sound:()=>{sound=!sound;if(sound)audio();$('bSound').setAttribute('aria-pressed',sound)}};
-for(const[id,a]of Object.entries({bUp:'up',bDown:'down',bHorn:'horn',bView:'view',bTime:'time',bSeason:'season',bAuto:'auto',bSound:'sound',bWipe:'wipe',bDbg:'dbg'}))$(id).addEventListener('click',acts[a]);
-addEventListener('keydown',e=>{const k=e.key.toLowerCase(),a={arrowup:'up',w:'up',arrowdown:'down',s:'down',h:'horn',c:'view',t:'time',r:'season',a:'auto',m:'sound',v:'wipe',d:'dbg'}[k];if(a&&!e.ctrlKey&&!e.metaKey&&!(e.target.type=='range'&&k.startsWith('arrow'))){e.preventDefault();if(!e.repeat||a=='up'||a=='down')acts[a]()}});
+for(const[id,a]of Object.entries({bUp:'up',bDown:'down',bHorn:'horn',bView:'view',bTime:'time',bAuto:'auto',bSound:'sound',bWipe:'wipe',bDbg:'dbg'}))$(id).addEventListener('click',acts[a]);
+addEventListener('keydown',e=>{const k=e.key.toLowerCase(),a={arrowup:'up',w:'up',arrowdown:'down',s:'down',h:'horn',c:'view',t:'time',r:'season',a:'auto',m:'sound',v:'wipe',d:'dbg'}[k];if(a&&!e.ctrlKey&&!e.metaKey&&e.target.tagName!='SELECT'&&!(e.target.type=='range'&&k.startsWith('arrow'))){e.preventDefault();if(!e.repeat||a=='up'||a=='down')acts[a]()}});
 const phase=()=>['Nov','Dorůstající srpek','První čtvrt','Dorůstá','Úplněk','Couvá','Poslední čtvrt','Ubývající srpek'][Math.round(moon*8)%8];
 function syncDbg(){const set=(id,val,out,txt)=>{if(document.activeElement!==$(id))$(id).value=val;$(out).textContent=txt};
  set('dCloud',WX.cloud,'oCloud',Math.round(WX.cloud*100)+' %');set('dRain',WX.rain,'oRain',Math.round(WX.rain*100)+' %');set('dFog',WX.fog,'oFog',Math.round(WX.fog*100)+' %');
  set('dWind',WX.wind,'oWind',Math.abs(WX.wind).toFixed(0)+' m/s '+(WX.wind<-.4?'◄':WX.wind>.4?'►':''));
  set('dHour',hour,'oHour',String(hour|0).padStart(2,'0')+':'+String((hour%1)*60|0).padStart(2,'0'));set('dMoon',moon,'oMoon',phase()+', '+Math.round(moonLit()*100)+' %');
+ $('dSeason').value=season;set('dTerr',GFX.terr,'oTerr',GFX.terr+' m');set('dTreeD',GFX.trees,'oTreeD',GFX.trees+' m');set('dDens',GFX.dens,'oDens',GFX.dens.toFixed(1)+'×');
  $('dStorm').checked=wxTarget.storm;$('dAutoW').checked=wxAuto;$('dRun').checked=timeRun}
 const manual=()=>{if(wxAuto){wxAuto=false;wxTarget={...WX}}};
 for(const[id,key]of[['dCloud','cloud'],['dRain','rain'],['dFog','fog']])$(id).addEventListener('input',e=>{manual();wxTarget[key]=WX[key]=+e.target.value;syncDbg()});
 $('dWind').addEventListener('input',e=>{manual();wxTarget.wind=WX.wind=+e.target.value;syncDbg()});
 $('dMeteor').addEventListener('click',spawnMeteor);$('dPlane').addEventListener('click',spawnPlane);$('dBird').addEventListener('click',()=>spawnBirds(false));$('dFlock').addEventListener('click',()=>spawnBirds(true));
+$('dSeason').addEventListener('change',e=>{season=+e.target.value;syncDbg()});
+for(const[id,key]of[['dTerr','terr'],['dTreeD','trees'],['dDens','dens']])$(id).addEventListener('input',e=>{GFX[key]=+e.target.value;syncDbg()});
 $('dStorm').addEventListener('change',e=>{manual();wxTarget.storm=e.target.checked;if(e.target.checked&&wxTarget.rain<.6)wxTarget.rain=.8;syncDbg()});
 $('dAutoW').addEventListener('change',e=>{wxAuto=e.target.checked;wxTimer=20});
 $('dRun').addEventListener('change',e=>timeRun=e.target.checked);
@@ -615,5 +630,5 @@ let last=null,leverShown=99,fpsN=0,fpsT=0;
 function frame(t){const dt=last===null?1/60:Math.min(.05,(t-last)/1000);if(last!==null){fpsN++;fpsT+=(t-last)/1000;if(fpsT>.5){$('oFps').textContent=Math.round(fpsN/fpsT);fpsN=fpsT=0}}last=t;step(dt);soundStep(dt);render(dt);
  if(lever!==leverShown){leverShown=lever;showLever()}hudT-=dt;if(hudT<=0){hudT=.15;hud()}requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
-window.game={spawn(k){({meteor:spawnMeteor,plane:spawnPlane,bird:()=>spawnBirds(false),flock:()=>spawnBirds(true)})[k]()},set(o){if('v'in o){v=o.v;auto=false;lever=0}if('wx'in o){wxAuto=false;setWx(o.wx);Object.assign(WX,wxTarget)}if('moon'in o)moon=o.moon;if('wipe'in o)setWiper(o.wipe);if('pos'in o)pos=o.pos;if('hour'in o)hour=o.hour;if('season'in o)season=o.season;if('view'in o){view=o.view;setView()}},state:()=>({pos,v,score,lever}),run(sec){for(let i=0;i<sec*30;i++){step(1/30);if(i%3==0){camS=view?pos-31.5:pos;stepSmoke(.1,v,Math.max(0,lever))}}},render:()=>{const t=performance.now();for(let i=0;i<20;i++)render(1/60);return (performance.now()-t)/20}};
+window.game={gfx(o){Object.assign(GFX,o)},spawn(k){({meteor:spawnMeteor,plane:spawnPlane,bird:()=>spawnBirds(false),flock:()=>spawnBirds(true)})[k]()},set(o){if('v'in o){v=o.v;auto=false;lever=0}if('wx'in o){wxAuto=false;setWx(o.wx);Object.assign(WX,wxTarget)}if('moon'in o)moon=o.moon;if('wipe'in o)setWiper(o.wipe);if('pos'in o)pos=o.pos;if('hour'in o)hour=o.hour;if('season'in o)season=o.season;if('view'in o){view=o.view;setView()}},state:()=>({pos,v,score,lever}),run(sec){for(let i=0;i<sec*30;i++){step(1/30);if(i%3==0){camS=view?pos-31.5:pos;stepSmoke(.1,v,Math.max(0,lever))}}},render:()=>{const t=performance.now();for(let i=0;i<20;i++)render(1/60);return (performance.now()-t)/20}};
 </script>
