@@ -69,6 +69,7 @@ p{margin:0;text-align:center;color:var(--dim);font-size:14px}
   <label>Dohled terénu <output id="oTerr"></output><input type="range" id="dTerr" min="100" max="2000" step="50"></label>
   <label>Dohled stromů <output id="oTreeD"></output><input type="range" id="dTreeD" min="50" max="1200" step="10"></label>
   <label>Hustota stromů <output id="oDens"></output><input type="range" id="dDens" min="0" max="4" step="0.1"></label>
+  <label>Zvlnění krajiny <output id="oHill"></output><input type="range" id="dHill" min="0" max="2" step="0.1"></label>
   <label class="ck"><input type="checkbox" id="dShadow" checked> Stíny</label>
   </div></details>
   <div>Snímků za sekundu: <output id="oFps">–</output></div>
@@ -113,16 +114,19 @@ const nt=(x,y)=>NT[(x&255)|((y&255)<<8)];
 /* ---------- rastr ---------- */
 function Surf(w,h,buf){return{w,h,d:buf||new Uint32Array(w*h)}}
 const SCR=Surf(W,H,FB);
-function px(s,x,y,c){x|=0;y|=0;if(x>=0&&y>=0&&x<s.w&&y<s.h)s.d[y*s.w+x]=c}
-function rect(s,x0,y0,x1,y1,c){x0=Math.max(0,Math.round(x0));y0=Math.max(0,Math.round(y0));x1=Math.min(s.w,Math.round(x1));y1=Math.min(s.h,Math.round(y1));for(let y=y0;y<y1;y++)if(x1>x0)s.d.fill(c,y*s.w+x0,y*s.w+x1)}
+/* hloubka země v každém pixelu; CZ>0 = kreslený objekt smí jen tam, kde je země až za ním */
+const ZB=new Float32Array(W*H);let CZ=0,ELEV=0;
+function px(s,x,y,c){x|=0;y|=0;if(x>=0&&y>=0&&x<s.w&&y<s.h){const q=y*s.w+x;if(!CZ||s!==SCR||ZB[q]>CZ)s.d[q]=c}}
+function span(s,a,b,y,c){const r=y*s.w;if(CZ&&s===SCR){for(let q=r+a;q<r+b;q++)if(ZB[q]>CZ)s.d[q]=c}else s.d.fill(c,r+a,r+b)}
+function rect(s,x0,y0,x1,y1,c){x0=Math.max(0,Math.round(x0));y0=Math.max(0,Math.round(y0));x1=Math.min(s.w,Math.round(x1));y1=Math.min(s.h,Math.round(y1));for(let y=y0;y<y1;y++)if(x1>x0)span(s,x0,x1,y,c)}
 function ell(s,cx,cy,rx,ry,c,dith){if(rx<.5||ry<.5){px(s,cx,cy,c);return}
  const y0=Math.max(0,Math.ceil(cy-ry-.5)),y1=Math.min(s.h-1,Math.floor(cy+ry-.5));
  for(let y=y0;y<=y1;y++){const v=(y+.5-cy)/ry,w=rx*Math.sqrt(Math.max(0,1-v*v));const a=Math.max(0,Math.round(cx-w)),b=Math.min(s.w,Math.round(cx+w));
-  if(dith===undefined){if(b>a)s.d.fill(c,y*s.w+a,y*s.w+b)}else for(let x=a;x<b;x++)if(bay(x,y)>dith)s.d[y*s.w+x]=c}}
+  if(dith===undefined){if(b>a)span(s,a,b,y,c)}else for(let x=a;x<b;x++)if(bay(x,y)>dith)px(s,x,y,c)}}
 function poly(s,p,c){let mn=1e9,mx=-1e9;for(const q of p){if(q[1]<mn)mn=q[1];if(q[1]>mx)mx=q[1]}
  const y0=Math.max(0,Math.ceil(mn-.5)),y1=Math.min(s.h-1,Math.floor(mx-.5)),xs=[];
  for(let y=y0;y<=y1;y++){const yc=y+.5;xs.length=0;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]<=yc&&b[1]>yc)||(b[1]<=yc&&a[1]>yc))xs.push(a[0]+(yc-a[1])/(b[1]-a[1])*(b[0]-a[0]))}
-  xs.sort((a,b)=>a-b);for(let i=0;i+1<xs.length;i+=2){const a=Math.max(0,Math.round(xs[i])),b=Math.min(s.w,Math.round(xs[i+1]));if(b>a)s.d.fill(c,y*s.w+a,y*s.w+b)}}}
+  xs.sort((a,b)=>a-b);for(let i=0;i+1<xs.length;i+=2){const a=Math.max(0,Math.round(xs[i])),b=Math.min(s.w,Math.round(xs[i+1]));if(b>a)span(s,a,b,y,c)}}}
 function line(s,x0,y0,x1,y1,c,w=1){const n=Math.ceil(Math.max(Math.abs(x1-x0),Math.abs(y1-y0)))||1;if(n>2000)return;
  for(let i=0;i<=n;i++){const x=lerp(x0,x1,i/n),y=lerp(y0,y1,i/n);if(w<=1)px(s,Math.floor(x),Math.floor(y),c);else rect(s,x-w/2,y-w/2,x+w/2,y+w/2,c)}}
 function blit(src,x,y){x=Math.round(x);y=Math.round(y);const x0=Math.max(0,-x),x1=Math.min(src.w,W-x),y0=Math.max(0,-y),y1=Math.min(src.h,H-y);
@@ -146,7 +150,7 @@ const WX={cloud:.3,rain:0,fog:0,storm:false,wind:3},PRESETS={'Jasno':[.05,0,0,fa
 let windSide=1,windNow=0,cloudDrift=0;
 let wxTarget={cloud:.3,rain:0,fog:0,storm:false,wind:3},wxAuto=true,wxTimer=35,moon=.4,flash=0;
 let FS=45,FR=520,FM=.92,VIS=0;
-const GFX={terr:600,trees:480,dens:1,rainA:.55,rainTone:.45}; /* dohled v metrech za jasna, hustota = násobek */
+const GFX={terr:600,trees:480,dens:1,hill:1,rainA:.55,rainTone:.45}; /* dohled v metrech za jasna, hustota = násobek */
 const moonLit=()=>(1-Math.cos(moon*6.2832))/2;
 /* Slunce je nad obzorem 5,5–19,8 h, měsíc po zbytek dne. u = 0 východ, 1 západ. */
 const moonT=h=>((h-19.8+24)%24)/9.7;
@@ -226,7 +230,7 @@ function blitScaled(src,cx,by,sc,fade=1,side=0,dark=1){const w=Math.round(src.w*
  const x=Math.round(cx-w/2),y=Math.round(by)-h+Math.max(1,Math.round(2*sc));
  const x0=Math.max(0,-x),x1=Math.min(w,W-x),y0=Math.max(0,-y),y1=Math.min(h,H-y),fx=src.w/w,fy=src.h/h,flat=Math.abs(side)<.02&&dark>.99;
  if(!flat)for(let i=x0;i<x1&&i-x0<2048;i++)GAIN[i-x0]=dark*(1+side*(2*(i+.5)/w-1))*256;
- for(let j=y0;j<y1;j++){const row=((j+.5)*fy|0)*src.w;let di=(y+j)*W+x+x0;for(let i=x0;i<x1;i++,di++){let c=src.d[row+((i+.5)*fx|0)];if(c&&(fade>=1||bay(x+i,y+j)<fade)){if(flat)FB[di]=c;else{const g=GAIN[i-x0];let r=(c&255)*g>>8,gg=(c>>8&255)*g>>8,b=(c>>16&255)*g>>8;FB[di]=0xff000000|((b>255?255:b)<<16)|((gg>255?255:gg)<<8)|(r>255?255:r)}}}}}
+ for(let j=y0;j<y1;j++){const row=((j+.5)*fy|0)*src.w;let di=(y+j)*W+x+x0;for(let i=x0;i<x1;i++,di++){let c=src.d[row+((i+.5)*fx|0)];if(c&&(!CZ||ZB[di]>CZ)&&(fade>=1||bay(x+i,y+j)<fade)){if(flat)FB[di]=c;else{const g=GAIN[i-x0];let r=(c&255)*g>>8,gg=(c>>8&255)*g>>8,b=(c>>16&255)*g>>8;FB[di]=0xff000000|((b>255?255:b)<<16)|((gg>255?255:gg)<<8)|(r>255?255:r)}}}}}
 function drawPlant(kind,variant,hp,z,cx,by,fade,side,dark){const m=mips(kind,variant);let i=m.length-1;while(i>0&&m[i].hp<hp)i--;
  const lv=m[i],k=lv.key+'/'+lv.hp+'/'+fogT(z);let s=cache.get(k);if(!s){s=tinted(lv.s,z);cache.set(k,s)}
  blitScaled(s,cx,by,hp/lv.hp,fade,side,dark)}
@@ -236,10 +240,21 @@ const kappa=d=>{if(d<120)return 0;const a=noise1(d/260,3)-.5,b=noise1(d/90,4)-.5
 const OFF=new Float32Array(2600);let camS=0,V={hz:108,f:290,h:3.7,cx:240,x:0},view=0;
 function buildOff(){let dx=0,x=0;for(let i=0;i<OFF.length;i++){OFF[i]=x;dx+=kappa(camS+i*.5)*.5;x+=dx*.5}}
 const off=z=>{const i=clamp(z*2,0,OFF.length-2),j=i|0;return OFF[j]+(OFF[j+1]-OFF[j])*(i-j)};
-const P=(x,y,z)=>[V.cx+V.f*(x-V.x+off(z))/z,V.hz+V.f*(V.h-y)/z];
+const P=(x,y,z)=>[V.cx+V.f*(x-V.x+off(z))/z,V.hz+V.f*(V.h-y-ELEV)/z];
 const BIOMES=['fields','fields','forest','village','water','forest'];
 const biomeAt=d=>BIOMES[hash(Math.floor(d/420),7,1)*BIOMES.length|0];
 function riverW(d){const i=Math.floor(d/420),u=d/420-i;return biomeAt(d)=='water'?clamp(Math.min(u,1-u)*7,0,1)*7.5:0}
+
+/* zvlnění krajiny: u koleje je rovina, dál od ní svahy, zářezy a náspy */
+const HILLY={fields:.6,forest:1,village:.35,water:0};
+function relief(d){const i=Math.floor(d/420),u=d-i*420,A=k=>HILLY[BIOMES[hash(k,7,1)*BIOMES.length|0]],own=A(i),edge=n=>n&&own?(n+own)/2:0;
+ let a=u<90?lerp(edge(A(i-1)),own,sm(u/90)):u>330?lerp(own,edge(A(i+1)),sm((u-330)/90)):own;
+ /* kolem stanic je rovina */
+ for(const st of stations){const q=d<st.s-180?st.s-180-d:d>st.s+110?d-st.s-110:0;if(q<90)a*=sm(q/90)}
+ return a*GFX.hill}
+const HILL_A=28;
+function hgt(x,d,a){const ax=x<0?-x:x;if(ax<=10||a<=0)return 0;return(samp(CA,x*.6,d*.6+77)-.42)*HILL_A*a*sm(Math.min(1,(ax-10)/18))}
+const elevAt=(x,z)=>hgt(x,camS+z,relief(camS+z));
 
 /* stanice */
 const NAMES=['Lhota','Lhotka','Březí','Dubová','Kamenice','Nová Ves','Podlesí','Vrbice','Brod','Javorná','Studánky','Lipník','Hájek','Olešná','Mlýnec','Zádolí','Borovany','Rybníček','Stráž','Chlumek'];
@@ -395,28 +410,60 @@ function groundLUT(){const se=SE(),w=season==3;
   c=[Math.min(255,c[0]*sc[s][0])|0,Math.min(255,c[1]*sc[s][1])|0,Math.min(255,c[2]*sc[s][2])|0];
   c=mixc(c,LT.fog,f/9*FM);if(l){const h=l/4*LT.night;c=[Math.min(255,c[0]*(1+1.5*h)+52*h)|0,Math.min(255,c[1]*(1+1.25*h)+40*h)|0,Math.min(255,c[2]*(1+.8*h)+18*h)|0]}
   LUT[((f*5+l)*3+s)*NCOL+i]=rgb(c)}}
-function ground(){const hz=V.hz,f=V.f,head=LT.night>.3,hz0=headZ();
- for(let y=hz+1;y<H;y++){const z=f*V.h/(y-hz),o=off(z),d=camS+z,step=z/f,x0=(0-V.cx)*step-o+V.x;
-  const fogv=clamp((z-FS)/FR,0,1)*9,rw=Math.max(.075,.55*step),rv=riverW(d),rx=24+Math.sin(d/38)*7+Math.sin(d/13)*1.5,st=nearStation(d);
-  const far=z>70,cz=Math.floor,sl=((d%.75)+.75)%.75,nz=d*7.3|0,vw=3.6+nt(d*9|0,7)*.9,zl=z-hz0,hw=1.8+zl*.16,hl=head&&zl>0?clamp(1-zl/85,0,1)*2.2:0;
-  for(let X=0;X<W;X++){const x=x0+X*step,ax=x<0?-x:x,b=bay(X,y);let c;
-   if(ax<.75+rw*2.2&&ax>.75-rw*2.2&&z<320){const dr=Math.abs(ax-.75);
-    if(dr<rw*.4&&z<80)c=21;else if(dr<rw)c=20;else if(z<60&&dr<rw*2.1)c=19;else c=14}
-   else if(ax<2.3+(b-.5)*.3){if(ax<1.35&&sl<.34&&z<55)c=sl<.11?18:17;else if(ax<1.3&&z>=55&&b<.5)c=17;else{const g=z<45?hash(cz(x*11),cz(d*11),5):.5;c=g<.3?14:g>.75?16:15}}
-   else if(ax<vw)c=12;
-   else if(x<-5&&x>-7.6&&!st)c=13;
-   else if(rv>0&&Math.abs(x-rx)<rv+1.5){const dd=Math.abs(x-rx);if(dd>rv)c=22;else{const a=nt(x*5.6|0,(d*11+clockT*14)|0);c=!far&&a>.74?25:a>.55?24:23}}
-   else{const wp=nt(x*.5+400|0,d*.26|0)*9,a=cz((x+wp)/23),q=cz((d+wp*2)/48),kind=hash(a,q,7)*4|0;
-    const n=far?.5:nt(x*13|0,nz)*.55+nt(x*3.1+90|0,d*2.3|0)*.45;
-    let tone=n+(b-.5)*.12<.4?0:n>.64?2:1;
-    if(z<90&&season!=3&&((x%2.2)+2.2)%2.2<.7&&hash(a,q,9)>.55)tone=0;
-    c=kind*3+tone}
-   const fl=Math.min(9,fogv+b|0);let l=0;
-   if(hl){const L=(1-ax/hw)*hl;if(L>0)l=Math.min(4,Math.min(1,L)*4+b|0)}
-   let s=0;
-   if(SUN.k>.02){if(z<SZ){const i=smX(x)|0;if(i>=0&&i<SW){const j=smZ(z)|0;if(j>=0&&j<SH)s=SM[j*SW+i]}if(s&&z>150&&b<(z-150)/50)s=0}
-    if(s<2){const cl=cloudShade(x,d);if(cl>0&&cl>b*.9)s=2}}
-   FB[y*W+X]=LUT[((fl*5+l)*3+s)*NCOL+c]}}}
+/* Řádkové údaje pro rovinu u koleje (stejné pro celý řádek) */
+const rowInfo=Array.from({length:H},()=>({}));
+const MK=200,mz=new Float32Array(MK),mo=new Float32Array(MK),ma=new Float32Array(MK),mhl=new Float32Array(MK);
+function fieldColor(x,d,z,b,rel){const far=z>70,wp=nt(x*.5+400|0,d*.26|0)*9,a=Math.floor((x+wp)/23),q=Math.floor((d+wp*2)/48),kind=hash(a,q,7)*4|0;
+ const n=far?.5:nt(x*13|0,d*7.3|0)*.55+nt(x*3.1+90|0,d*2.3|0)*.45,val=n+(b-.5)*.12+rel;
+ let tone=val<.4?0:val>.64?2:1;
+ if(z<90&&season!=3&&((x%2.2)+2.2)%2.2<.7&&hash(a,q,9)>.55)tone=0;
+ return kind*3+tone}
+const EF=new Uint8Array(W*H),ER=new Float32Array(W*H),hLeft=new Float32Array(MK);
+function ground(){const hz=V.hz,f=V.f,head=LT.night>.3,hz0=headZ(),cz=Math.floor;ZB.fill(1e9);EF.fill(0);
+ for(let y=hz+1;y<H;y++){const z=f*V.h/(y-hz);ZB.fill(z,y*W,y*W+W)}
+ /* 1. průchod: paprsek po sloupcích zjistí, kde kopce vystupují nad rovinu */
+ let n=0,top_=0;for(let z=view?7:4.5;n<MK&&z<1100;z*=z<90?1.03:1.045,n++){mz[n]=z;mo[n]=off(z);ma[n]=relief(camS+z)*clamp((900-z)/400,0,1);top_=Math.max(top_,ma[n]*HILL_A*.58);
+  const zl=z-hz0;mhl[n]=head&&zl>0?clamp(1-zl/85,0,1)*2.2:0}
+ const lx=SUN.k>.02?SUN.x:-.6,lz=SUN.k>.02?SUN.z:.3,sunny=SUN.k>.02;
+ if(top_>.05)for(let X=0;X<W;X++){let ybuf=H,py=0,ph=0,pinv=0,hidden=false;const rx=(X+.5-V.cx)/f;
+  for(let k=0;k<n&&ybuf>0;k++){const z=mz[k],x=rx*z-mo[k]+V.x,h=ma[k]>0?hgt(x,camS+z,ma[k]):0,inv=1/z,y=hz+f*(V.h-h)*inv;
+   const top=y>0?Math.ceil(y-.001):0;
+   if(!k){py=y;ph=h;pinv=inv}
+   if(top<ybuf){
+    if(h!==0||ph!==0){/* sklon: přivrácené a odvrácené svahy se liší jasem */
+     const gz=k?(h-ph)/(z-mz[k-1]):0,gx=X?(h-hLeft[k])*f*inv:0,diff=clamp(-(gx*lx+gz*lz),-1,1),tone_=diff*.5+h*.008,dy=py-y;
+     for(let yy=ybuf-1;yy>=top;yy--){const t=dy>0?clamp((py-yy)/dy,0,1):1,q=yy*W+X,b=bay(X,yy);
+      ZB[q]=1/(pinv+(inv-pinv)*t);let shade=sunny?(diff<-.3-b*.12?2:diff<-.1-b*.12?1:0):0;
+      /* tmavší hrana na vrcholu, za kterým se krajina schovává */
+      if(hidden&&yy==ybuf-1&&z<250)shade=2;
+      EF[q]=1+shade;ER[q]=tone_}}
+    ybuf=top;hidden=false}
+   else if(y>ybuf+1.5)hidden=true;
+   py=y;ph=h;pinv=inv;hLeft[k]=h;
+   /* dál už nic vyššího vyčnívat nemůže */
+   if(ybuf<=hz-f*(top_-V.h)*inv)break}}
+ /* 2. průchod: barvy po řádcích */
+ for(let y=0;y<H;y++){let z=0,d=0,step=0,x0=0,rw=0,rv=0,rx=0,st=null,sl=0,vw=0,hw=0,hl=0,fogv=0;
+  const below=y>hz;
+  if(below){z=f*V.h/(y-hz);const o=off(z);d=camS+z;step=z/f;x0=(.5-V.cx)*step-o+V.x;fogv=clamp((z-FS)/FR,0,1)*9;rw=Math.max(.075,.55*step);rv=riverW(d);
+   rx=24+Math.sin(d/38)*7+Math.sin(d/13)*1.5;st=nearStation(d);sl=((d%.75)+.75)%.75;vw=3.6+nt(d*9|0,7)*.9;const zl=z-hz0;hw=1.8+zl*.16;hl=head&&zl>0?clamp(1-zl/85,0,1)*2.2:0}
+  for(let X=0,q=y*W;X<W;X++,q++){const e=EF[q];if(!e&&!below)continue;
+   const b=bay(X,y);let c,x,pz=z,pd=d,fv=fogv,lh=hl,lw=hw,s=0;
+   if(!e){x=x0+X*step;const ax=x<0?-x:x;
+    if(ax<.75+rw*2.2&&ax>.75-rw*2.2&&z<320){const dr=Math.abs(ax-.75);
+     if(dr<rw*.4&&z<80)c=21;else if(dr<rw)c=20;else if(z<60&&dr<rw*2.1)c=19;else c=14}
+    else if(ax<2.3+(b-.5)*.3){if(ax<1.35&&sl<.34&&z<55)c=sl<.11?18:17;else if(ax<1.3&&z>=55&&b<.5)c=17;else{const g=z<45?hash(cz(x*11),cz(d*11),5):.5;c=g<.3?14:g>.75?16:15}}
+    else if(ax<vw)c=12;
+    else if(x<-5&&x>-7.6&&!st)c=13;
+    else if(rv>0&&Math.abs(x-rx)<rv+1.5){const dd=Math.abs(x-rx);if(dd>rv)c=22;else{const a=nt(x*5.6|0,(d*11+clockT*14)|0);c=z<=70&&a>.74?25:a>.55?24:23}}
+    else c=fieldColor(x,d,z,b,0)}
+   else{pz=ZB[q];x=(X+.5-V.cx)*pz/f-off(pz)+V.x;pd=camS+pz;fv=clamp((pz-FS)/FR,0,1)*9;c=fieldColor(x,pd,pz,b,ER[q]);
+    const zl=pz-hz0;lw=1.8+zl*.16;lh=head&&zl>0?clamp(1-zl/85,0,1)*2.2:0}
+   let l=0;if(lh){const L=(1-(x<0?-x:x)/lw)*lh;if(L>0)l=Math.min(4,Math.min(1,L)*4+b|0)}
+   if(sunny){if(pz<SZ){const i=smX(x)|0;if(i>=0&&i<SW){const j=smZ(pz)|0;if(j>=0&&j<SH)s=SM[j*SW+i]}if(s&&pz>150&&b<(pz-150)/50)s=0}
+    if(s<2&&cloudS>0){const cl=cloudShade(x,pd);if(cl>0&&cl>b*.9)s=2}}
+   if(e>1&&e-1>s)s=e-1;
+   const fl=fv+b|0;FB[q]=LUT[(((fl>9?9:fl)*5+l)*3+s)*NCOL+c]}}}
 
 /* ---------- stíny ---------- */
 /* Stíny se kreslí do mapy ve světových metrech (x od osy koleje, z od kamery) a zem si z ní čte.
@@ -460,16 +507,18 @@ const face=(nx,ny,nz)=>1+SUN.k*(.42*Math.max(0,nx*SUN.x+ny*SUN.y+nz*SUN.z)-.2);
 function cloudShade(x,d){if(cloudS<=0)return 0;const v=CA[((Math.floor((d-cloudDrift*.3)*.7)&255)<<8)|(Math.floor(x*.7-cloudDrift*1.2)&255)];return clamp((v-(1-WX.cloud*.8))*9,0,1)*cloudS}
 
 /* ---------- objekty ---------- */
-let objs=[];const add=(z,fn,r)=>objs.push([z,fn,r]);
+let objs=[];const add=(z,fn,r,elev=0,clip=0)=>objs.push([z,fn,r,elev,clip]);
 const qp=(p,c)=>poly(SCR,p.map(q=>P(q[0],q[1],q[2])),c);
 const ln=(a,b,c,w)=>{const p=P(...a),q=P(...b);line(SCR,p[0],p[1],q[0],q[1],c,w)};
 function sprAt(kind,v,x,z,h){
  if(kind=='bush'){if(SUN.k>.02&&z<90)shBlob(proj(x,h*.5,z),h*1.3,h)}else treeShadow(kind=='pine',x,z,h);
+ const eg=kind=='bush'?0:elevAt(x,z);
  add(z,()=>{const hp=V.f*h/z;if(hp<1.2)return;const[bx,by]=P(x,0,z);
- if(bx+hp<0||bx-hp>W)return;drawPlant(kind,v,hp,z,bx,by,Math.min(clamp((GFX.trees-z)/(GFX.trees*.15),0,1),view&&Math.abs(x-V.x)<4.5?clamp((z-2.5)/7,0,1):1),SUN.x*SUN.k*.38,(1-cloudShade(x,camS+z)*SUN.k*.28)*(1+SUN.k*.05))},x>1.5)}
+ if(bx+hp<0||bx-hp>W)return;drawPlant(kind,v,hp,z,bx,by,Math.min(clamp((GFX.trees-z)/(GFX.trees*.15),0,1),view&&Math.abs(x-V.x)<4.5?clamp((z-2.5)/7,0,1):1),SUN.x*SUN.k*.38,(1-cloudShade(x,camS+z)*SUN.k*.28)*(1+SUN.k*.05))},x>1.5,eg,kind=='bush'?0:z*.95-1)}
 function house(x,z,seed,w=6,h=3.2,dep=7){
  if(z+dep<=NEAR)return;const zf=Math.max(z,NEAR),zb=z+dep;
  if(SUN.k>.02&&inReach(x,z,h+w*.42)){const pts=[];for(const zz of[z,z+dep]){for(const xx of[x-w/2,x+w/2])pts.push([xx,zz],proj(xx,h,zz));pts.push(proj(x,h+w*.42,zz))}shHull(pts)}
+ const eg=Math.min(elevAt(x,zf),elevAt(x,zf+Math.min(dep,8)));
  add(dep>15?zb:zf,()=>{const wall=['eadbb2','f0e6d2','d9b98a','cfd8c8','d8a890'][hash(seed,1)*5|0],roof=['b0452f','8a3a3a','c0603a','6a5a68'][hash(seed,2)*4|0];
  const x0=x-w/2,x1=x+w/2,side=x0-V.x+off(zf)>0?x0:x1,rc=season==3?'dfe8f4':roof,rh=h+w*.42,on=LT.night>.35&&hash(seed,3)<.8;
  const win=on?glowc('ffd36a',z):sh('3d5a73',z),dk=c=>mixc(hex(c),[40,30,60],.35);
@@ -480,14 +529,14 @@ function house(x,z,seed,w=6,h=3.2,dep=7){
  if(z>=NEAR){qp([[x0,0,z],[x0,h,z],[x,rh-.2,z],[x1,h,z],[x1,0,z]],tone(sh(wall,z),dim_));
  ln([x0-.3,h,z-.2],[x,rh,z-.2],sh(dk(rc),z));ln([x1+.3,h,z-.2],[x,rh,z-.2],sh(dk(rc),z));
  for(const wx of[x-w*.28,x+w*.13])qp([[wx,1,z],[wx+w*.16,1,z],[wx+w*.16,2.2,z],[wx,2.2,z]],win)}
- for(const k of[.2,.62])if(z+dep*k>NEAR)qp([[side,1,z+dep*k],[side,2.2,z+dep*k],[side,2.2,z+dep*(k+.17)],[side,1,z+dep*(k+.17)]],win)},x>1.5)}
+ for(const k of[.2,.62])if(z+dep*k>NEAR)qp([[side,1,z+dep*k],[side,2.2,z+dep*k],[side,2.2,z+dep*(k+.17)],[side,1,z+dep*(k+.17)]],win)},x>1.5,eg,zf*.95-1)}
 function church(x,z,seed){house(x+5,z+.5,seed,7,5,12);
  if(SUN.k>.02&&inReach(x,z,20)){const pts=[];for(const xx of[x-2,x+2])for(const zz of[z,z+4])pts.push([xx,zz],proj(xx,13,zz));shHull(pts);shLine(proj(x,13,z+2),proj(x,20,z+2),1.4)}
  if(z>NEAR)add(z-.1,()=>{const[cx,cy]=P(x,13,z),u=V.f/z,[bx,by]=P(x,0,z),rc=sh(season==3?'dfe8f4':'3f7d6e',z);
  rect(SCR,bx-2*u,cy,bx+2*u,by,sh('efe3c4',z));rect(SCR,bx+.7*u,cy,bx+2*u,by,sh('b9a98f',z));
  poly(SCR,[[cx-2.3*u,cy],[cx-1.2*u,cy-1.2*u],[cx+1.2*u,cy-1.2*u],[cx+2.3*u,cy]],rc);ell(SCR,cx,cy-2.4*u,1.7*u,1.6*u,rc);
  poly(SCR,[[cx-.6*u,cy-3.6*u],[cx,cy-6*u],[cx+.6*u,cy-3.6*u]],rc);line(SCR,cx,cy-6*u,cx,cy-7*u,sh('d9b44a',z));
- ell(SCR,cx,cy+2.3*u,.8*u,.8*u,LT.night>.35?glowc('ffe8b0',z):sh('fdf8e8',z))})}
+ ell(SCR,cx,cy+2.3*u,.8*u,.8*u,LT.night>.35?glowc('ffe8b0',z):sh('fdf8e8',z))},false,elevAt(x,z),z*.95-1)}
 const POLEX=-9.5,NEAR=3;
 function pole(z,d){
  if(SUN.k>.02&&z<SZ){if(z>0)postShadow(POLEX,z,7,.35);shLine(proj(POLEX-.8,6.6,z),proj(POLEX+.8,6.6,z),.3);for(const x of[POLEX-.7,POLEX+.7])shLine(proj(x,6.4,z),proj(x,6.2,z+25),.3,1)}
@@ -501,28 +550,28 @@ function signal(x,z,state){postShadow(x,z,6,.3,.7);add(z,()=>{const u=V.f/z,[bx,
  rect(SCR,tx-.55*u,ty-1.9*u,tx+Math.max(1,.55*u),ty+.2*u,rgb(hex('1a1a22')));
  [['g','4cff7a','1c4a2c'],['r','ff4a3a','551e1c'],['y','ffc93a','55431a']].forEach(([n,on,of],k)=>{const cy=ty-1.45*u+k*.6*u;
   if(n==state){if(LT.night>.3)ell(SCR,tx,cy,u*.7,u*.7,rgb(mixc(LT.fog,hex(on),.6)),.55);ell(SCR,tx,cy,Math.max(1,.26*u),Math.max(1,.26*u),rgb(hex(on)))}else ell(SCR,tx,cy,.22*u,.22*u,rgb(hex(of)))})})}
-function board(x,z,txt,bg,fg){postShadow(x,z,2.6,.25,.6);add(z,()=>{const u=V.f/z,[bx,by]=P(x,0,z),[,ty]=P(x,2,z),k=Math.max(1,Math.min(3,Math.round(u*.09))),w=(txt.length*4+1)*k;
+function board(x,z,txt,bg,fg){postShadow(x,z,2.6,.25,.6);add(z,()=>{const u=V.f/z,[bx,by]=P(x,0,z),[,ty]=P(x,2,z),k=Math.max(1,Math.min(9,Math.round(u*.09))),w=(txt.length*4+1)*k;
  line(SCR,bx,by,bx,ty,sh('40343a',z),Math.max(1,u*.12));if(u<4){rect(SCR,bx-2,ty-3,bx+2,ty,sh(bg,z));return}
  rect(SCR,bx-w/2-1,ty-9*k-1,bx+w/2+1,ty+1,sh('14202c',z));rect(SCR,bx-w/2,ty-9*k,bx+w/2,ty,sh(bg,z));tiny(SCR,bx-w/2+k,ty-6*k,txt,sh(fg,z),k)},x>1.5)}
-function station(st){const a=st.s-camS-70,b=st.s-camS+14;if(b<4||a>520)return;const z0=Math.max(4,a);
- for(let s=z0;s<b;s+=5){const s1=Math.min(b,s+5),cap=s==z0&&a>=4;
+function station(st){const a=st.s-camS-70,b=st.s-camS+14;if(st.s-camS+22<1.2||st.s-camS-260>520)return;const z0=Math.max(4,a);
+ if(a<=520)for(let s=z0;s<b;s+=5){const s1=Math.min(b,s+5),cap=s==z0&&a>=4;
   add(s1,()=>{const c=sh(season==3?'c8d4ec':'b0a89c',s+20),f=sh('6a6470',s+10);
    qp([[2.8,.55,s],[6.5,.55,s],[6.5,.55,s1],[2.8,.55,s1]],c);qp([[2.8,0,s],[2.8,.55,s],[2.8,.55,s1],[2.8,0,s1]],f);if(cap)qp([[2.8,0,s],[6.5,0,s],[6.5,.55,s],[2.8,.55,s]],f);
    ln([2.85,.56,s],[2.85,.56,s1],glowc('ffd040',s+20))},true)}
  const hz_=st.s-camS-45;if(hz_>-16&&hz_<520)house(12,hz_,st.s|0,8,4.5,18);
- for(const q of[-62,-38,-14,8]){const z=st.s-camS+q;if(z<5||z>420)continue;
+ for(const q of[-62,-38,-14,8]){const z=st.s-camS+q;if(z<1.5||z>420)continue;
   postShadow(5.6,z,4.2,.3,.4);
   add(z,()=>{const u=V.f/z;ln([5.6,.5,z],[5.6,4.2,z],sh('20222e',z),u*.12);ln([5.6,4.2,z],[4.9,4.2,z],sh('20222e',z));const[a2,b2]=P(4.9,4,z);
    if(LT.night>.3){ell(SCR,a2,b2,Math.min(17,u*1.3),Math.min(17,u*1.3),rgb(mixc(LT.fog,[255,205,110],.45)),.62);ell(SCR,a2,b2,Math.min(5,u*.35),Math.min(5,u*.35),rgb(hex('fff0b0')))}else ell(SCR,a2,b2,u*.2,u*.2,sh('e8e4d8',z))},true)}
- for(let i=0;i<7;i++){const z=st.s-camS-55+i*8.5+hash(st.s|0,i)*5;if(z<5||z>220||(st.boarded&&hash(i,st.s|0)<.75))continue;const x=3.6+hash(i,3,st.s|0)*1.6;
+ for(let i=0;i<7;i++){const z=st.s-camS-55+i*8.5+hash(st.s|0,i)*5;if(z<1.5||z>220||(st.boarded&&hash(i,st.s|0)<.75))continue;const x=3.6+hash(i,3,st.s|0)*1.6;
   postShadow(x,z,1.8,.5,.3);
   add(z,()=>{const u=V.f/z,[a2,b2]=P(x,.55,z),c=sh(['b0383c','2a6a5a','3a4a9a','c08030'][i%4],z);
    rect(SCR,a2-.22*u,b2-1.3*u,a2+Math.max(1,.22*u),b2-.55*u,c);rect(SCR,a2-.18*u,b2-.6*u,a2-.05*u,b2,sh('201c28',z));rect(SCR,a2+.05*u,b2-.6*u,a2+Math.max(1,.18*u),b2,sh('201c28',z));
    ell(SCR,a2,b2-1.5*u,.2*u,.22*u,sh('e0b090',z));rect(SCR,a2-.2*u,b2-1.78*u,a2+.2*u,b2-1.58*u,sh(season==3?'e8e8f4':'4a3428',z))},true)}
- if(st.s-camS-58>4)board(4.6,st.s-camS-58,st.name,'eef0f8','14202c');
- if(st.s-camS+10>5&&st.s-camS+10<300)board(4.4,st.s-camS+10,'STOP','d83a30','ffffff');
- const sg=st.s-camS+22;if(sg>5&&sg<520)signal(-3.9,sg,st.red&&!st.green?'r':'g');
- const pre=st.s-camS-260;if(pre>5&&pre<520)signal(-3.9,pre,st.red&&!st.green?'y':'g')}
+ if(st.s-camS-58>1.2&&st.s-camS-58<520)board(4.6,st.s-camS-58,st.name,'eef0f8','14202c');
+ if(st.s-camS+10>1.2&&st.s-camS+10<300)board(4.4,st.s-camS+10,'STOP','d83a30','ffffff');
+ const sg=st.s-camS+22;if(sg>1.2&&sg<520)signal(-3.9,sg,st.red&&!st.green?'r':'g');
+ const pre=st.s-camS-260;if(pre>1.2&&pre<520)signal(-3.9,pre,st.red&&!st.green?'y':'g')}
 function trees(){const C=16,first=Math.floor(camS/C),far=GFX.trees;
  for(let n=first;n<=first+far/C+1;n++){const d0=n*C,bio=biomeAt(d0),st=nearStation(d0+8),R=mulberry(n*7919+13);
   const cnt=Math.floor((bio=='forest'?18:bio=='village'||bio=='water'?5:6)*GFX.dens+hash(n,3,17));
@@ -536,7 +585,7 @@ function world(){const C=16,first=Math.floor(camS/C),FAR=480;trees();
   if(bio=='village'&&!st){const z=d0+4-camS;if(z>6&&z<FAR){if(n%2==0)house(-22-R()*16,z,n);if(n%3==0)house(-45-R()*25,z+6,n+5000);if(R()<.4)house(20+R()*24,z+3,n+9000);if(n%26==13)church(-52,z,n)}}
  }
  for(let d=Math.floor(camS/25)*25;d<camS+FAR;d+=25)pole(d-camS,d);
- for(let k=Math.floor(camS/700);k<=Math.floor((camS+FAR)/700);k++){const z=k*700+2-camS;if(k&&z>5&&z<300)board(-3.6,z,String(limitAt(k*700+5)),'f4f0e4','1a1a1a')}
+ for(let k=Math.floor(camS/700);k<=Math.floor((camS+FAR)/700);k++){const z=k*700+2-camS;if(k&&z>1.2&&z<300)board(-3.6,z,String(limitAt(k*700+5)),'f4f0e4','1a1a1a')}
  for(const st of stations)station(st)}
 
 /* ---------- parní lokomotiva a kouř ---------- */
@@ -727,8 +776,9 @@ function render(dt){lighting(hour);if(cacheKey!==LT.key){cacheKey=LT.key;cache.c
  if(view)for(const p of puffs){const z=p.d-camS;if(z>6&&z<SZ&&p.age<p.life*.55)shBlob(proj(p.x,p.y,z),p.r*1.2,p.r,1)}
  sky();ridges();drawBirds();groundLUT();ground();
  if(view)smoke();objs.sort((a,b)=>b[0]-a[0]);
- if(view){const behind=o=>o[2]||o[0]>=LOCO+17;for(const o of objs)if(behind(o))o[1]();loco();for(const o of objs)if(!behind(o))o[1]()}
- else for(const o of objs)o[1]();
+ const draw=o=>{ELEV=o[3];CZ=o[4]>0?o[4]:0;o[1]();ELEV=CZ=0};
+ if(view){const behind=o=>o[2]||o[0]>=LOCO+17;for(const o of objs)if(behind(o))draw(o);loco();for(const o of objs)if(!behind(o))draw(o)}
+ else for(const o of objs)draw(o);
  weather();lightning();if(!view){glass();wiperArms();drawCab()}
  ctx.putImageData(IMG,0,0)}
 let hudT=0;
@@ -762,14 +812,14 @@ function syncDbg(){const set=(id,val,out,txt)=>{if(document.activeElement!==$(id
  set('dCloud',WX.cloud,'oCloud',Math.round(WX.cloud*100)+' %');set('dRain',WX.rain,'oRain',Math.round(WX.rain*100)+' %');set('dFog',WX.fog,'oFog',Math.round(WX.fog*100)+' %');
  set('dWind',WX.wind,'oWind',Math.abs(WX.wind).toFixed(0)+' m/s '+(WX.wind<-.4?'◄':WX.wind>.4?'►':''));
  set('dHour',hour,'oHour',String(hour|0).padStart(2,'0')+':'+String((hour%1)*60|0).padStart(2,'0'));set('dMoon',moon,'oMoon',phase()+', '+Math.round(moonLit()*100)+' %');
- for(const b of $('dSeason').children)b.setAttribute('aria-pressed',+b.dataset.s===season);set('dTerr',GFX.terr,'oTerr',GFX.terr+' m');set('dTreeD',GFX.trees,'oTreeD',GFX.trees+' m');set('dDens',GFX.dens,'oDens',GFX.dens.toFixed(1)+'×');
+ for(const b of $('dSeason').children)b.setAttribute('aria-pressed',+b.dataset.s===season);set('dTerr',GFX.terr,'oTerr',GFX.terr+' m');set('dTreeD',GFX.trees,'oTreeD',GFX.trees+' m');set('dDens',GFX.dens,'oDens',GFX.dens.toFixed(1)+'×');set('dHill',GFX.hill,'oHill',GFX.hill.toFixed(1)+'×');
  $('dStorm').checked=wxTarget.storm;$('dAutoW').checked=wxAuto;$('dRun').checked=timeRun}
 const manual=()=>{if(wxAuto){wxAuto=false;wxTarget={...WX}}};
 for(const[id,key]of[['dCloud','cloud'],['dRain','rain'],['dFog','fog']])$(id).addEventListener('input',e=>{manual();wxTarget[key]=WX[key]=+e.target.value;syncDbg()});
 $('dWind').addEventListener('input',e=>{manual();wxTarget.wind=WX.wind=+e.target.value;syncDbg()});
 $('dMeteor').addEventListener('click',spawnMeteor);$('dPlane').addEventListener('click',spawnPlane);$('dBird').addEventListener('click',()=>spawnBirds(false));$('dFlock').addEventListener('click',()=>spawnBirds(true));
 for(const b of $('dSeason').children)b.addEventListener('click',()=>{season=+b.dataset.s;syncDbg()});
-for(const[id,key]of[['dTerr','terr'],['dTreeD','trees'],['dDens','dens']])$(id).addEventListener('input',e=>{GFX[key]=+e.target.value;syncDbg()});
+for(const[id,key]of[['dTerr','terr'],['dTreeD','trees'],['dDens','dens'],['dHill','hill']])$(id).addEventListener('input',e=>{GFX[key]=+e.target.value;syncDbg()});
 /* sbalené sekce si prohlížeč zapamatuje */
 for(const id of['secW','secL']){try{if(localStorage.getItem('vlacek.'+id)=='0')$(id).open=false}catch(e){}
  $(id).addEventListener('toggle',()=>{try{localStorage.setItem('vlacek.'+id,$(id).open?'1':'0')}catch(e){}})}
