@@ -53,6 +53,7 @@ p{margin:0;text-align:center;color:var(--dim);font-size:14px}
   <label>Dohled terénu <output id="oTerr"></output><input type="range" id="dTerr" min="100" max="2000" step="50"></label>
   <label>Dohled stromů <output id="oTreeD"></output><input type="range" id="dTreeD" min="50" max="1200" step="10"></label>
   <label>Hustota stromů <output id="oDens"></output><input type="range" id="dDens" min="0" max="4" step="0.1"></label>
+  <label class="ck"><input type="checkbox" id="dShadow" checked> Stíny</label>
   <h2>Počasí a čas</h2>
   <div class="row" id="dPresets"></div>
   <label class="ck"><input type="checkbox" id="dAutoW" checked> Počasí se mění samo</label>
@@ -92,7 +93,8 @@ const IMG=ctx.createImageData(W,H),FB=new Uint32Array(IMG.data.buffer);
 const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t;
 const hex=h=>[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)];
-const rgb=c=>(0xff000000|(c[2]<<16)|(c[1]<<8)|c[0])>>>0;
+const c8=v=>v>255?255:v<0?0:v|0;
+const rgb=c=>(0xff000000|(c8(c[2])<<16)|(c8(c[1])<<8)|c8(c[0]))>>>0;
 const mixc=(a,b,t)=>[lerp(a[0],b[0],t)|0,lerp(a[1],b[1],t)|0,lerp(a[2],b[2],t)|0];
 const BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5].map(v=>(v+.5)/16);
 const bay=(x,y)=>BAY[((y&3)<<2)|(x&3)];
@@ -213,13 +215,15 @@ function mips(kind,variant){const k=kind+variant+'.'+season;let m=bases.get(k);
  if(!m){const se=SE(),sz=MASTER[kind];let s=kind=='tree'?mkTree(sz,se.trees[variant%se.trees.length],variant*97+11):kind=='pine'?mkPine(sz,season==3,variant*31+3):mkBush(sz,se.bush);
   m=[{s,hp:sz,key:k}];for(let h=sz/2;h>=8;h/=2){s=halve(s);m.push({s,hp:h,key:k})}bases.set(k,m)}
  return m}
-function blitScaled(src,cx,by,sc,fade=1){const w=Math.round(src.w*sc),h=Math.round(src.h*sc);if(w<1||h<1)return;
+const GAIN=new Int32Array(2048);
+function blitScaled(src,cx,by,sc,fade=1,side=0,dark=1){const w=Math.round(src.w*sc),h=Math.round(src.h*sc);if(w<1||h<1)return;
  const x=Math.round(cx-w/2),y=Math.round(by)-h+Math.max(1,Math.round(2*sc));
- const x0=Math.max(0,-x),x1=Math.min(w,W-x),y0=Math.max(0,-y),y1=Math.min(h,H-y),fx=src.w/w,fy=src.h/h;
- for(let j=y0;j<y1;j++){const row=((j+.5)*fy|0)*src.w;let di=(y+j)*W+x+x0;for(let i=x0;i<x1;i++,di++){const c=src.d[row+((i+.5)*fx|0)];if(c&&(fade>=1||bay(x+i,y+j)<fade))FB[di]=c}}}
-function drawPlant(kind,variant,hp,z,cx,by,fade){const m=mips(kind,variant);let i=m.length-1;while(i>0&&m[i].hp<hp)i--;
+ const x0=Math.max(0,-x),x1=Math.min(w,W-x),y0=Math.max(0,-y),y1=Math.min(h,H-y),fx=src.w/w,fy=src.h/h,flat=Math.abs(side)<.02&&dark>.99;
+ if(!flat)for(let i=x0;i<x1&&i-x0<2048;i++)GAIN[i-x0]=dark*(1+side*(2*(i+.5)/w-1))*256;
+ for(let j=y0;j<y1;j++){const row=((j+.5)*fy|0)*src.w;let di=(y+j)*W+x+x0;for(let i=x0;i<x1;i++,di++){let c=src.d[row+((i+.5)*fx|0)];if(c&&(fade>=1||bay(x+i,y+j)<fade)){if(flat)FB[di]=c;else{const g=GAIN[i-x0];let r=(c&255)*g>>8,gg=(c>>8&255)*g>>8,b=(c>>16&255)*g>>8;FB[di]=0xff000000|((b>255?255:b)<<16)|((gg>255?255:gg)<<8)|(r>255?255:r)}}}}}
+function drawPlant(kind,variant,hp,z,cx,by,fade,side,dark){const m=mips(kind,variant);let i=m.length-1;while(i>0&&m[i].hp<hp)i--;
  const lv=m[i],k=lv.key+'/'+lv.hp+'/'+fogT(z);let s=cache.get(k);if(!s){s=tinted(lv.s,z);cache.set(k,s)}
- blitScaled(s,cx,by,hp/lv.hp,fade)}
+ blitScaled(s,cx,by,hp/lv.hp,fade,side,dark)}
 
 /* ---------- trať a svět ---------- */
 const kappa=d=>{if(d<120)return 0;const a=noise1(d/260,3)-.5,b=noise1(d/90,4)-.5;return (Math.abs(a)>.12?(a-Math.sign(a)*.12)*.0042:0)+b*.00025};
@@ -260,8 +264,9 @@ function sunPos(){const u=(hour-5.5)/14.3;return{x:60+u*360,y:V.hz-8-Math.sin(u*
 function cloudLayer(haze){const c=WX.cloud;if(c<.01)return;
  const hz=V.hz,night=LT.night,storm=WX.storm?1:0,sun=sunPos();
  const dusk=Math.max(bump(hour,6.4,1.7),bump(hour,18.9,2)),over=clamp((c-.55)/.45,0,1),ml=moonLit();
- /* zdroj světla: slunce, v noci měsíc */
- const useMoon=!sun.up&&night>.5,lx=useMoon?390:clamp(sun.x,-40,W+40),ly=useMoon?42:clamp(sun.y,0,hz+25),power=useMoon?.55*ml:sun.up?1:dusk*.8;
+ /* dva zdroje světla s plynulými vahami: přechod mezi dnem a nocí nesmí nikde skočit */
+ const sw=clamp((hour-5)/1.3,0,1)*clamp((20.7-hour)/1.5,0,1),mw=(1-sw)*night,mp=mw*.55*ml,power=sw+mp;
+ const lx=clamp(sun.x,-40,W+40),ly=clamp(sun.y,0,hz+25),MX=390,MY=42;
  /* čtyři odstíny: stín, tělo, světlo, nejjasnější hrany */
  let tones=[[150,168,200],[196,208,232],[232,238,248],[255,255,252]];
  const ev=[[104,74,122],[186,98,124],[246,146,112],[255,212,140]];
@@ -271,7 +276,7 @@ function cloudLayer(haze){const c=WX.cloud;if(c<.01)return;
  /* souvislá oblačnost je šedá a tlustá, bouřková tmavá */
  const greyT=[[108,116,134],[134,142,160],[160,168,184],[190,196,208]];
  tones=tones.map((x,i)=>mixc(x,greyT[i].map(v=>v*lerp(1,.2,night)|0),over*(.75-dusk*.4)).map(v=>v*(1-storm*.42)|0));
- const gold=mixc(mixc([255,250,225],[255,176,96],dusk),[190,206,245],useMoon?1:0);
+ const gold=mixc(mixc([255,250,225],[255,176,96],dusk),[190,206,245],mw/(sw+mw+1e-6));
  const thr=lerp(1.04,-.12,c),pan=heading*90-cloudDrift,morph=clockT*.35;
  for(let y=0;y<=hz+1;y++){const e=Math.max(0,hz-y),v=Math.log(e+22)*105,v2=v*2.1+morph;
   /* u obzoru mraky splývají se vzdálenou mlžinou */
@@ -279,11 +284,13 @@ function cloudLayer(haze){const c=WX.cloud;if(c<.01)return;
   for(let x=0;x<W;x++){const u=(x+pan)*.5,det=samp(CB,u*2.3+morph*.6,v2),d=samp(CA,u,v)+(det-.5)*.16,m=d-thr;
    if(m<=0)continue;
    const q=y*W+x,b=bay(x,y);let al=m/.075;if(al<1&&al<b*.9+.05)continue;
-   const dx=lx-x,dy=ly-y,r2=dx*dx+dy*dy,r=Math.sqrt(r2)+1,prox=power*Math.exp(-r2/9000),thick=clamp(m/.42,0,1);
+   const thick=clamp(m/.42,0,1),off=7,fine=(det-.5)*.16;
    /* řídne-li mrak směrem ke zdroji světla, je ta strana osvětlená */
-   const off=7,toward=samp(CA,u+dx/r*off*.5,v+dy/r*off)+(det-.5)*.16;
+   let rel=0,prox=0,back=0;
+   if(sw>.004){const dx=lx-x,dy=ly-y,r2=dx*dx+dy*dy,r=Math.sqrt(r2)+1;rel+=(d-samp(CA,u+dx/r*off*.5,v+dy/r*off)-fine)*sw;prox+=sw*Math.exp(-r2/9000);back+=sw*Math.exp(-r2/2600)}
+   if(mw>.004){const dx=MX-x,dy=MY-y,r2=dx*dx+dy*dy,r=Math.sqrt(r2)+1;rel+=(d-samp(CA,u+dx/r*off*.5,v+dy/r*off)-fine)*mw;prox+=mp*Math.exp(-r2/9000);back+=mp*Math.exp(-r2/2600)}
    const lump=samp(CA,u*.9+97,v*1.7+41+morph*.4);
-   let s=.5+(d-toward)*5*(.35+.65*power)-thick*.36+.14-power*Math.exp(-r2/2600)*thick*.5+(lump-.5)*.8*thick+(det-.5)*.3+(det-samp(CB,u*2.3+morph*.6,v2-7))*1.1*(.35+thick);
+   let s=.5+rel*5*(.35+.65*power)-thick*.36+.14-back*thick*.5+(lump-.5)*.8*thick+(det-.5)*.3+(det-samp(CB,u*2.3+morph*.6,v2-7))*1.1*(.35+thick);
    if(dusk>0)s+=dusk*(1-far)*.05+dusk*clamp(e<45?(45-e)/90:0,0,.25);
    const ti=clamp(s*3+(b-.5)*.8,0,3)+.5|0;let col=row[ti];
    /* stříbrný lem: tenké okraje mezi námi a sluncem propouštějí světlo */
@@ -351,17 +358,19 @@ function ridges(){const w=season==3;
    for(let y=Math.max(0,t);y<=V.hz+1;y++)FB[y*W+x]=y==t?hi:cc}})}
 
 /* ---------- zem ---------- */
-const NCOL=30,LUT=new Uint32Array(10*5*NCOL);
+const NCOL=30,LUT=new Uint32Array(10*5*3*NCOL);
 function groundLUT(){const se=SE(),w=season==3;
  const cols=[...se.fields,se.verge,se.path,
   ...(w?['75809e','949fbc','c3cee4']:['6e625c','8d8078','ada097']),
   ...(w?['3d3848','d5dff0']:['4a342a','6b4e3c']),
   ...(w?['4a4456','8d93ac','f4f8ff']:['5a3426','8b8f9c','eef4ff']),
   w?'8090b4':'7d6a44',...(w?['7a98c8','9ab4dc','d8ecff']:['3b7fb0','5aa4cc','c9ecf6'])].map(hex);
- for(let f=0;f<10;f++)for(let l=0;l<5;l++)for(let i=0;i<cols.length;i++){let c=lit(cols[i]);
+ const k=SUN.k,sc=[[1+.09*k,1+.05*k,1],[1-.2*k,1-.17*k,1-.1*k],[1-.47*k,1-.41*k,1-.27*k]];
+ for(let s=0;s<3;s++)for(let f=0;f<10;f++)for(let l=0;l<5;l++)for(let i=0;i<cols.length;i++){let c=lit(cols[i]);
   if(i==21)c=mixc(c,LT.sky[4],.5*LT.night);
-  c=mixc(c,LT.fog,f/9*FM);if(l){const k=l/4*LT.night;c=[Math.min(255,c[0]*(1+1.5*k)+52*k)|0,Math.min(255,c[1]*(1+1.25*k)+40*k)|0,Math.min(255,c[2]*(1+.8*k)+18*k)|0]}
-  LUT[(f*5+l)*NCOL+i]=rgb(c)}}
+  c=[Math.min(255,c[0]*sc[s][0])|0,Math.min(255,c[1]*sc[s][1])|0,Math.min(255,c[2]*sc[s][2])|0];
+  c=mixc(c,LT.fog,f/9*FM);if(l){const h=l/4*LT.night;c=[Math.min(255,c[0]*(1+1.5*h)+52*h)|0,Math.min(255,c[1]*(1+1.25*h)+40*h)|0,Math.min(255,c[2]*(1+.8*h)+18*h)|0]}
+  LUT[((f*5+l)*3+s)*NCOL+i]=rgb(c)}}
 function ground(){const hz=V.hz,f=V.f,head=LT.night>.3,hz0=headZ();
  for(let y=hz+1;y<H;y++){const z=f*V.h/(y-hz),o=off(z),d=camS+z,step=z/f,x0=(0-V.cx)*step-o+V.x;
   const fogv=clamp((z-FS)/FR,0,1)*9,rw=Math.max(.075,.55*step),rv=riverW(d),rx=24+Math.sin(d/38)*7+Math.sin(d/13)*1.5,st=nearStation(d);
@@ -380,37 +389,90 @@ function ground(){const hz=V.hz,f=V.f,head=LT.night>.3,hz0=headZ();
     c=kind*3+tone}
    const fl=Math.min(9,fogv+b|0);let l=0;
    if(hl){const L=(1-ax/hw)*hl;if(L>0)l=Math.min(4,Math.min(1,L)*4+b|0)}
-   FB[y*W+X]=LUT[(fl*5+l)*NCOL+c]}}}
+   let s=0;
+   if(SUN.k>.02){if(z<SZ){const i=smX(x)|0;if(i>=0&&i<SW){const j=smZ(z)|0;if(j>=0&&j<SH)s=SM[j*SW+i]}if(s&&z>150&&b<(z-150)/50)s=0}
+    if(s<2){const cl=cloudShade(x,d);if(cl>0&&cl>b*.9)s=2}}
+   FB[y*W+X]=LUT[((fl*5+l)*3+s)*NCOL+c]}}}
+
+/* ---------- stíny ---------- */
+/* Stíny se kreslí do mapy ve světových metrech (x od osy koleje, z od kamery) a zem si z ní čte.
+   Buňky jsou svázané se vzdáleností po trati, aby se stíny za jízdy netřásly. */
+const SW=384,SZ=200,SH=SZ*2+1,SM=new Uint8Array(SW*SH);
+const SUN={on:true,k:0,dx:0,dz:-1,L:1,x:0,y:1,z:0};let smBase=0,cloudS=0;
+function sunState(){const u=(hour-5.5)/14.3,el=Math.max(0,Math.sin(u*3.14159)),clear=clamp(1-(WX.cloud-.55)/.4,0,1)*(1-clamp(WX.fog*1.4,0,1))*(1-clamp(WX.rain*2,0,1));
+ const sk=u>0&&u<1?sm(clamp(el/.3,0,1))*clear:0,mk=.45*moonLit()*LT.night*clear,useSun=sk>mk;
+ const a=useSun?(u-.5)*2.4:.6,e=useSun?Math.max(.14,el*.96):.7,hor=Math.cos(e);
+ SUN.k=SUN.on?Math.abs(sk-mk):0;SUN.x=Math.sin(a)*hor;SUN.y=Math.sin(e);SUN.z=Math.cos(a)*hor;
+ SUN.dx=-Math.sin(a);SUN.dz=-Math.cos(a);SUN.L=Math.min(4.5,1/Math.tan(e));
+ cloudS=clamp(WX.cloud/.25,0,1)*(useSun?1:.5)}
+const proj=(x,y,z)=>[x+SUN.dx*SUN.L*y,z+SUN.dz*SUN.L*y];
+const smX=x=>(x+64)*3,smZ=z=>(camS+z)*2-smBase;
+function shRow(j,a,b,v){a=Math.max(0,Math.round(a));b=Math.min(SW,Math.round(b));for(let q=j*SW+a,e=j*SW+b;q<e;q++)if(SM[q]<v)SM[q]=v}
+function shPoly(pts,v=2){if(SUN.k<.02)return;const p=pts.map(q=>[smX(q[0]),smZ(q[1])]);let mn=1e9,mx=-1e9;for(const q of p){mn=Math.min(mn,q[1]);mx=Math.max(mx,q[1])}
+ const xs=[];for(let j=Math.max(0,Math.ceil(mn-.5));j<=Math.min(SH-1,Math.floor(mx-.5));j++){const c=j+.5;xs.length=0;
+  for(let i=0,k=p.length-1;i<p.length;k=i++){const a=p[i],b=p[k];if((a[1]<=c&&b[1]>c)||(b[1]<=c&&a[1]>c))xs.push(a[0]+(c-a[1])/(b[1]-a[1])*(b[0]-a[0]))}
+  xs.sort((a,b)=>a-b);for(let i=0;i+1<xs.length;i+=2)shRow(j,xs[i],xs[i+1],v)}}
+function shLine(a,b,w,v=2){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,nx=-dz/l*w/2,nz=dx/l*w/2;
+ shPoly([[a[0]+nx,a[1]+nz],[b[0]+nx,b[1]+nz],[b[0]-nx,b[1]-nz],[a[0]-nx,a[1]-nz]],v)}
+/* elipsa protažená ve směru stínu, s roztřepeným okrajem jako listí */
+function shBlob(c,len,wid,v=2){if(SUN.k<.02)return;const ux=SUN.dx,uz=SUN.dz,pts=[];
+ for(let i=0;i<14;i++){const a=i/14*6.2832,k=1+(hash(i,len*97|0,3)-.5)*.45,p=Math.cos(a)*len*k,q=Math.sin(a)*wid*k;pts.push([c[0]+ux*p-uz*q,c[1]+uz*p+ux*q])}shPoly(pts,v)}
+function shHull(pts){const p=pts.sort((a,b)=>a[0]-b[0]||a[1]-b[1]),cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),lo=[],up=[];
+ for(const q of p){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],q)<=0)lo.pop();lo.push(q)}
+ for(let i=p.length-1;i>=0;i--){const q=p[i];while(up.length>1&&cr(up[up.length-2],up[up.length-1],q)<=0)up.pop();up.push(q)}
+ lo.pop();up.pop();shPoly(lo.concat(up))}
+const inReach=(x,z,h)=>z>-20&&z<SZ+h*SUN.L&&x>-64-h*SUN.L&&x<64+h*SUN.L;
+function treeShadow(pine,x,z,h){if(SUN.k<.02||!inReach(x,z,h))return;const base=[x,z];
+ if(pine){const c=proj(x,h*.12,z),w=h*.25,px_=-SUN.dz*w,pz=SUN.dx*w;shLine(base,c,h*.07);shPoly([[c[0]+px_,c[1]+pz],proj(x,h,z),[c[0]-px_,c[1]-pz]])}
+ else{const c=proj(x,h*.65,z),r=h*.29;shLine(base,c,h*.08);shBlob(c,r*clamp(.8+SUN.L*.35,1,2.2),r)}}
+function postShadow(x,z,h,w,head){if(SUN.k<.02||!inReach(x,z,h))return;const tip=proj(x,h,z);shLine([x,z],tip,w);if(head)shBlob(tip,head*1.4,head)}
+function trainShadow(){if(!view||SUN.k<.02)return;const pts=[];for(const x of[-1.35,1.35])for(const z of[LOCO,LOCO+17.4])for(const y of[0,z>LOCO+7?3:3.5])pts.push(proj(x,y,z));shHull(pts);
+ const front=LOCO-12.4+28.7;postShadow(0,front,4.4,.6,.4)}
+/* obarvení už spočítané barvy: f>1 zesvětlí, f<1 ztmaví */
+const tone=(c,f)=>(0xff000000|(Math.min(255,(c>>16&255)*f)<<16)|(Math.min(255,(c>>8&255)*f)<<8)|Math.min(255,(c&255)*f))>>>0;
+/* kolik slunce dopadá na plochu s normálou (nx,ny,nz) */
+const face=(nx,ny,nz)=>1+SUN.k*(.42*Math.max(0,nx*SUN.x+ny*SUN.y+nz*SUN.z)-.2);
+/* stín mraků plující po krajině */
+function cloudShade(x,d){if(cloudS<=0)return 0;const v=CA[(((d+cloudDrift*3)*.7&255)<<8)|((x*.7+cloudDrift*9+4096)&255)];return clamp((v-(1-WX.cloud*.8))*9,0,1)*cloudS}
 
 /* ---------- objekty ---------- */
 let objs=[];const add=(z,fn,r)=>objs.push([z,fn,r]);
 const qp=(p,c)=>poly(SCR,p.map(q=>P(q[0],q[1],q[2])),c);
 const ln=(a,b,c,w)=>{const p=P(...a),q=P(...b);line(SCR,p[0],p[1],q[0],q[1],c,w)};
-function sprAt(kind,v,x,z,h){add(z,()=>{const hp=V.f*h/z;if(hp<1.2)return;const[bx,by]=P(x,0,z);
- if(bx+hp<0||bx-hp>W)return;drawPlant(kind,v,hp,z,bx,by,clamp((GFX.trees-z)/(GFX.trees*.15),0,1))},x>1.5)}
-function house(x,z,seed,w=6,h=3.2,dep=7){add(z,()=>{const wall=['eadbb2','f0e6d2','d9b98a','cfd8c8','d8a890'][hash(seed,1)*5|0],roof=['b0452f','8a3a3a','c0603a','6a5a68'][hash(seed,2)*4|0];
+function sprAt(kind,v,x,z,h){
+ if(kind=='bush'){if(SUN.k>.02&&z<90)shBlob(proj(x,h*.5,z),h*1.3,h)}else treeShadow(kind=='pine',x,z,h);
+ add(z,()=>{const hp=V.f*h/z;if(hp<1.2)return;const[bx,by]=P(x,0,z);
+ if(bx+hp<0||bx-hp>W)return;drawPlant(kind,v,hp,z,bx,by,clamp((GFX.trees-z)/(GFX.trees*.15),0,1),SUN.x*SUN.k*.38,(1-cloudShade(x,camS+z)*SUN.k*.28)*(1+SUN.k*.05))},x>1.5)}
+function house(x,z,seed,w=6,h=3.2,dep=7){
+ if(SUN.k>.02&&inReach(x,z,h+w*.42)){const pts=[];for(const zz of[z,z+dep]){for(const xx of[x-w/2,x+w/2])pts.push([xx,zz],proj(xx,h,zz));pts.push(proj(x,h+w*.42,zz))}shHull(pts)}
+ add(z,()=>{const wall=['eadbb2','f0e6d2','d9b98a','cfd8c8','d8a890'][hash(seed,1)*5|0],roof=['b0452f','8a3a3a','c0603a','6a5a68'][hash(seed,2)*4|0];
  const x0=x-w/2,x1=x+w/2,side=x0-V.x+off(z)>0?x0:x1,rc=season==3?'dfe8f4':roof,rh=h+w*.42,on=LT.night>.35&&hash(seed,3)<.8;
  const win=on?glowc('ffd36a',z):sh('3d5a73',z),dk=c=>mixc(hex(c),[40,30,60],.35);
- qp([[side,0,z],[side,h,z],[side,h,z+dep],[side,0,z+dep]],sh(dk(wall),z));
- qp([[x0-.3,h,z-.2],[x,rh,z-.2],[x,rh,z+dep],[x0-.3,h,z+dep]],sh(rc,z));
- qp([[x1+.3,h,z-.2],[x,rh,z-.2],[x,rh,z+dep],[x1+.3,h,z+dep]],sh(dk(rc),z));
- qp([[x0,0,z],[x0,h,z],[x,rh-.2,z],[x1,h,z],[x1,0,z]],sh(wall,z));
+ const sn=side<x?-1:1,dim_=face(0,0,-1);
+ qp([[side,0,z],[side,h,z],[side,h,z+dep],[side,0,z+dep]],tone(sh(dk(wall),z),face(sn,0,0)*1.04));
+ qp([[x0-.3,h,z-.2],[x,rh,z-.2],[x,rh,z+dep],[x0-.3,h,z+dep]],tone(sh(rc,z),face(-.65,.76,0)));
+ qp([[x1+.3,h,z-.2],[x,rh,z-.2],[x,rh,z+dep],[x1+.3,h,z+dep]],tone(sh(dk(rc),z),face(.65,.76,0)*1.08));
+ qp([[x0,0,z],[x0,h,z],[x,rh-.2,z],[x1,h,z],[x1,0,z]],tone(sh(wall,z),dim_));
  ln([x0-.3,h,z-.2],[x,rh,z-.2],sh(dk(rc),z));ln([x1+.3,h,z-.2],[x,rh,z-.2],sh(dk(rc),z));
  for(const wx of[x-w*.28,x+w*.13])qp([[wx,1,z],[wx+w*.16,1,z],[wx+w*.16,2.2,z],[wx,2.2,z]],win);
  for(const k of[.2,.62])qp([[side,1,z+dep*k],[side,2.2,z+dep*k],[side,2.2,z+dep*(k+.17)],[side,1,z+dep*(k+.17)]],win)},x>1.5)}
-function church(x,z,seed){house(x+5,z+.5,seed,7,5,12);add(z-.1,()=>{const[cx,cy]=P(x,13,z),u=V.f/z,[bx,by]=P(x,0,z),rc=sh(season==3?'dfe8f4':'3f7d6e',z);
+function church(x,z,seed){house(x+5,z+.5,seed,7,5,12);
+ if(SUN.k>.02&&inReach(x,z,20)){const pts=[];for(const xx of[x-2,x+2])for(const zz of[z,z+4])pts.push([xx,zz],proj(xx,13,zz));shHull(pts);shLine(proj(x,13,z+2),proj(x,20,z+2),1.4)}
+ add(z-.1,()=>{const[cx,cy]=P(x,13,z),u=V.f/z,[bx,by]=P(x,0,z),rc=sh(season==3?'dfe8f4':'3f7d6e',z);
  rect(SCR,bx-2*u,cy,bx+2*u,by,sh('efe3c4',z));rect(SCR,bx+.7*u,cy,bx+2*u,by,sh('b9a98f',z));
  poly(SCR,[[cx-2.3*u,cy],[cx-1.2*u,cy-1.2*u],[cx+1.2*u,cy-1.2*u],[cx+2.3*u,cy]],rc);ell(SCR,cx,cy-2.4*u,1.7*u,1.6*u,rc);
  poly(SCR,[[cx-.6*u,cy-3.6*u],[cx,cy-6*u],[cx+.6*u,cy-3.6*u]],rc);line(SCR,cx,cy-6*u,cx,cy-7*u,sh('d9b44a',z));
  ell(SCR,cx,cy+2.3*u,.8*u,.8*u,LT.night>.35?glowc('ffe8b0',z):sh('fdf8e8',z))})}
-function pole(z,d){add(z,()=>{const c=sh('5a4535',z),w=V.f/z;ln([-7,0,z],[-7,7,z],c,w*.22);ln([-7.8,6.6,z],[-6.2,6.6,z],c,w*.1);
+function pole(z,d){
+ if(SUN.k>.02&&z<SZ){postShadow(-7,z,7,.35);shLine(proj(-7.8,6.6,z),proj(-6.2,6.6,z),.3);for(const x of[-7.7,-6.3])shLine(proj(x,6.4,z),proj(x,6.2,z+25),.3,1)}
+ add(z,()=>{const c=sh('5a4535',z),w=V.f/z;ln([-7,0,z],[-7,7,z],c,w*.22);ln([-7.8,6.6,z],[-6.2,6.6,z],c,w*.1);
  const wc=sh('35303a',z+12);if(z<260)for(const dx of[-7.7,-6.3]){let prev=P(dx,6.6,z);for(let i=1;i<=6;i++){const t=i/6,p=P(dx,6.6-Math.sin(t*3.14)*.45,z+t*25);line(SCR,prev[0],prev[1],p[0],p[1],wc);prev=p}}})}
-function signal(x,z,state){add(z,()=>{const u=V.f/z,[bx,by]=P(x,0,z),[tx,ty]=P(x,5.2,z);
+function signal(x,z,state){postShadow(x,z,6,.3,.7);add(z,()=>{const u=V.f/z,[bx,by]=P(x,0,z),[tx,ty]=P(x,5.2,z);
  for(let i=0;i<10;i++)rect(SCR,bx-.1*u,lerp(by,ty,(i+1)/10),bx+Math.max(1,.1*u),lerp(by,ty,i/10),sh(i%2?'c83c32':'eeeade',z));
  rect(SCR,tx-.55*u,ty-1.9*u,tx+Math.max(1,.55*u),ty+.2*u,rgb(hex('1a1a22')));
  [['g','4cff7a','1c4a2c'],['r','ff4a3a','551e1c'],['y','ffc93a','55431a']].forEach(([n,on,of],k)=>{const cy=ty-1.45*u+k*.6*u;
   if(n==state){if(LT.night>.3)ell(SCR,tx,cy,u*.7,u*.7,rgb(mixc(LT.fog,hex(on),.6)),.55);ell(SCR,tx,cy,Math.max(1,.26*u),Math.max(1,.26*u),rgb(hex(on)))}else ell(SCR,tx,cy,.22*u,.22*u,rgb(hex(of)))})})}
-function board(x,z,txt,bg,fg){add(z,()=>{const u=V.f/z,[bx,by]=P(x,0,z),[,ty]=P(x,2,z),k=Math.max(1,Math.min(3,Math.round(u*.09))),w=(txt.length*4+1)*k;
+function board(x,z,txt,bg,fg){postShadow(x,z,2.6,.25,.6);add(z,()=>{const u=V.f/z,[bx,by]=P(x,0,z),[,ty]=P(x,2,z),k=Math.max(1,Math.min(3,Math.round(u*.09))),w=(txt.length*4+1)*k;
  line(SCR,bx,by,bx,ty,sh('40343a',z),Math.max(1,u*.12));if(u<4){rect(SCR,bx-2,ty-3,bx+2,ty,sh(bg,z));return}
  rect(SCR,bx-w/2-1,ty-9*k-1,bx+w/2+1,ty+1,sh('14202c',z));rect(SCR,bx-w/2,ty-9*k,bx+w/2,ty,sh(bg,z));tiny(SCR,bx-w/2+k,ty-6*k,txt,sh(fg,z),k)},x>1.5)}
 function station(st){const a=st.s-camS-70,b=st.s-camS+14;if(b<4||a>520)return;const z0=Math.max(4,a);
@@ -419,9 +481,11 @@ function station(st){const a=st.s-camS-70,b=st.s-camS+14;if(b<4||a>520)return;co
   ln([2.85,.56,z0],[2.85,.56,b],glowc('ffd040',z0+20))},true);
  const hz_=st.s-camS-45;if(hz_>5&&hz_<520)house(12,hz_,st.s|0,8,4.5,18);
  for(const q of[-62,-38,-14,8]){const z=st.s-camS+q;if(z<5||z>420)continue;
+  postShadow(5.6,z,4.2,.3,.4);
   add(z,()=>{const u=V.f/z;ln([5.6,.5,z],[5.6,4.2,z],sh('20222e',z),u*.12);ln([5.6,4.2,z],[4.9,4.2,z],sh('20222e',z));const[a2,b2]=P(4.9,4,z);
    if(LT.night>.3){ell(SCR,a2,b2,Math.min(17,u*1.3),Math.min(17,u*1.3),rgb(mixc(LT.fog,[255,205,110],.45)),.62);ell(SCR,a2,b2,Math.min(5,u*.35),Math.min(5,u*.35),rgb(hex('fff0b0')))}else ell(SCR,a2,b2,u*.2,u*.2,sh('e8e4d8',z))},true)}
  for(let i=0;i<7;i++){const z=st.s-camS-55+i*8.5+hash(st.s|0,i)*5;if(z<5||z>220||(st.boarded&&hash(i,st.s|0)<.75))continue;const x=3.6+hash(i,3,st.s|0)*1.6;
+  postShadow(x,z,1.8,.5,.3);
   add(z,()=>{const u=V.f/z,[a2,b2]=P(x,.55,z),c=sh(['b0383c','2a6a5a','3a4a9a','c08030'][i%4],z);
    rect(SCR,a2-.22*u,b2-1.3*u,a2+Math.max(1,.22*u),b2-.55*u,c);rect(SCR,a2-.18*u,b2-.6*u,a2-.05*u,b2,sh('201c28',z));rect(SCR,a2+.05*u,b2-.6*u,a2+Math.max(1,.18*u),b2,sh('201c28',z));
    ell(SCR,a2,b2-1.5*u,.2*u,.22*u,sh('e0b090',z));rect(SCR,a2-.2*u,b2-1.78*u,a2+.2*u,b2-1.58*u,sh(season==3?'e8e8f4':'4a3428',z))},true)}
@@ -628,8 +692,10 @@ function setView(){V=view?{hz:100,f:330,h:7.8,cx:135,x:-7.2}:{hz:108,f:290,h:3.7
 function render(dt){lighting(hour);if(cacheKey!==LT.key){cacheKey=LT.key;cache.clear()}
  camS=view?pos-(LOCO+17):pos;buildOff();
  stepSmoke(dt,v,Math.max(0,lever));
+ sunState();smBase=Math.floor(camS*2);if(SUN.k>.02)SM.fill(0);
+ objs=[];world();trainShadow();
+ if(view)for(const p of puffs){const z=p.d-camS;if(z>6&&z<SZ&&p.age<p.life*.55)shBlob(proj(p.x,p.y,z),p.r*1.2,p.r,1)}
  sky();ridges();drawBirds();groundLUT();ground();
- objs=[];world();
  if(view)smoke();objs.sort((a,b)=>b[0]-a[0]);
  if(view){const behind=o=>o[2]||o[0]>=LOCO+17;for(const o of objs)if(behind(o))o[1]();loco();for(const o of objs)if(!behind(o))o[1]()}
  else for(const o of objs)o[1]();
@@ -675,6 +741,7 @@ $('dWind').addEventListener('input',e=>{manual();wxTarget.wind=WX.wind=+e.target
 $('dMeteor').addEventListener('click',spawnMeteor);$('dPlane').addEventListener('click',spawnPlane);$('dBird').addEventListener('click',()=>spawnBirds(false));$('dFlock').addEventListener('click',()=>spawnBirds(true));
 for(const b of $('dSeason').children)b.addEventListener('click',()=>{season=+b.dataset.s;syncDbg()});
 for(const[id,key]of[['dTerr','terr'],['dTreeD','trees'],['dDens','dens'],['dRainA','rainA'],['dRainT','rainTone']])$(id).addEventListener('input',e=>{GFX[key]=+e.target.value;syncDbg()});
+$('dShadow').addEventListener('change',e=>SUN.on=e.target.checked);
 $('dStorm').addEventListener('change',e=>{manual();wxTarget.storm=e.target.checked;if(e.target.checked&&wxTarget.rain<.6)wxTarget.rain=.8;syncDbg()});
 $('dAutoW').addEventListener('change',e=>{wxAuto=e.target.checked;wxTimer=20});
 $('dRun').addEventListener('change',e=>timeRun=e.target.checked);
