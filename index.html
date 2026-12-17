@@ -41,6 +41,9 @@ button[aria-pressed=true]{border-color:var(--brass);color:#ffd88a}
 #dbg output{color:#ffd88a;font-variant-numeric:tabular-nums}
 #dbg .row{display:flex;flex-wrap:wrap;gap:5px}
 #dbg button{font-size:13px;padding:3px 8px}
+main:fullscreen{max-width:none;background:var(--bg);justify-content:center;overflow:auto}
+main:fullscreen #help{display:none}
+main:fullscreen #stage{max-width:calc((100vh - 110px)*16/9)}
 p{margin:0;text-align:center;color:var(--dim);font-size:14px}
 </style>
 <main>
@@ -81,13 +84,15 @@ p{margin:0;text-align:center;color:var(--dim);font-size:14px}
   <button id="bUp">▲ Plyn</button>
   <button id="bHorn">Houkačka</button>
   <button id="bWipe">Stěrače: vyp</button>
+  <button id="bLight" aria-pressed="true">Světla: potkávací</button>
   <button id="bView">Pohled</button>
+  <button id="bFull">Celá obrazovka</button>
   <button id="bTime">Čas +3 h</button>
   <button id="bAuto" aria-pressed="true">Autopilot</button>
   <button id="bSound" aria-pressed="false">Zvuk</button>
   <button id="bDbg" aria-pressed="false">Debug</button>
  </div>
- <p id="help">Šipky nahoru a dolů: plyn a brzda · V stěrače · H houkačka · C pohled · T čas · A autopilot · M zvuk · D debug. Zastav co nejblíž značce STOP.</p>
+ <p id="help">Šipky nahoru a dolů: plyn a brzda · V stěrače · H houkačka · C pohled · T čas · A autopilot · M zvuk · L světla · F celá obrazovka · D debug. V kabině jde klikat: páky se táhnou, houkačku drž. Zastav co nejblíž značce STOP.</p>
 </main>
 <script>
 "use strict";
@@ -426,12 +431,12 @@ function fieldColor(x,d,z,b,rel){const far=z>70,wp=nt(x*.5+400|0,d*.26|0)*9,a=Ma
  if(z<90&&season!=3&&((x%2.2)+2.2)%2.2<.7&&hash(a,q,9)>.55)tone=0;
  return kind*3+tone}
 const EF=new Uint8Array(W*H);
-function ground(){const hz=V.hz,f=V.f,head=LT.night>.3,hz0=headZ(),cz=Math.floor;ZB.fill(1e9);EF.fill(0);
+function ground(){const hz=V.hz,f=V.f,head=LT.night>.3&&lightMode>0,hz0=headZ(),cz=Math.floor;ZB.fill(1e9);EF.fill(0);
  for(let y=hz+1;y<H;y++){const z=f*V.h/(y-hz);ZB.fill(z,y*W,y*W+W)}
  /* 1. průchod: paprsek po sloupcích zjistí, kde kopce vystupují nad rovinu */
  /* body paprsku leží na pevných vzdálenostech v krajině (kroky 2^k metrů), aby se obrysy za jízdy nechvěly */
  let n=0,top_=0;for(let z=view?7:4.5;n<MK&&z<1100;n++){mz[n]=z;mo[n]=off(z);ma[n]=reliefC(camS+z)*farFade(z);top_=Math.max(top_,ma[n]);
-  const zl=z-hz0;mhl[n]=head&&zl>0?clamp(1-zl/85,0,1)*2.2:0;
+  const zl=z-hz0;mhl[n]=head&&zl>0?hlf(zl):0;
   const s=Math.pow(2,Math.floor(Math.log2(Math.max(.25,z*.05))));z=(Math.floor((camS+z)/s+1e-6)+1)*s-camS}
  top_*=HILL_A*.58+13;
  const lx=SUN.k>.02?SUN.x:-.6,lz=SUN.k>.02?SUN.z:.3,sunny=SUN.k>.02;
@@ -450,7 +455,7 @@ function ground(){const hz=V.hz,f=V.f,head=LT.night>.3,hz0=headZ(),cz=Math.floor
  for(let y=0;y<H;y++){let z=0,d=0,step=0,x0=0,rw=0,rv=0,rx=0,st=null,sl=0,vw=0,hw=0,hl=0,fogv=0;
   const below=y>hz;
   if(below){z=f*V.h/(y-hz);const o=off(z);d=camS+z;step=z/f;x0=(.5-V.cx)*step-o+V.x;fogv=clamp((z-FS)/FR,0,1)*9;rw=Math.max(.075,.55*step);rv=riverW(d);
-   rx=24+Math.sin(d/38)*7+Math.sin(d/13)*1.5;st=nearStation(d);sl=((d%.75)+.75)%.75;vw=3.6+nt(d*9|0,7)*.9;const zl=z-hz0;hw=1.8+zl*.16;hl=head&&zl>0?clamp(1-zl/85,0,1)*2.2:0}
+   rx=24+Math.sin(d/38)*7+Math.sin(d/13)*1.5;st=nearStation(d);sl=((d%.75)+.75)%.75;vw=3.6+nt(d*9|0,7)*.9;const zl=z-hz0;hw=hwAt(zl);hl=head&&zl>0?hlf(zl):0}
   for(let X=0,q=y*W;X<W;X++,q++){const e=EF[q];if(!e&&!below)continue;
    const b=bay(X,y);let c,x,pz=z,pd=d,fv=fogv,lh=hl,lw=hw,s=0;
    if(!e){x=x0+X*step;const ax=x<0?-x:x;
@@ -467,7 +472,7 @@ function ground(){const hz=V.hz,f=V.f,head=LT.night>.3,hz0=headZ(),cz=Math.floor
      sd=clamp(-(gx*lx+gz*lz),-1,1);sh_=h;sz=pz;sq=q}
     if(sunny)s=sd<-.3-b*.06?2:sd<-.1-b*.06?1:0;
     c=fieldColor(x,pd,pz,b,sd*.45+sh_*.006);
-    const zl=pz-hz0;lw=1.8+zl*.16;lh=head&&zl>0?clamp(1-zl/85,0,1)*2.2:0}
+    const zl=pz-hz0;lw=hwAt(zl);lh=head&&zl>0?hlf(zl):0}
    let l=0;if(lh){const L=(1-(x<0?-x:x)/lw)*lh;if(L>0)l=Math.min(4,Math.min(1,L)*4+b|0)}
    if(sunny){if(pz<SZ){let m=0;const i=smX(x)|0;if(i>=0&&i<SW){const j=smZ(pz)|0;if(j>=0&&j<SH)m=SM[j*SW+i]}if(m&&pz>150&&b<(pz-150)/50)m=0;if(m>s)s=m}
     if(s<2&&cloudS>0){const cl=cloudShade(x,pd);if(cl>0&&cl>b*.9)s=2}}
@@ -683,6 +688,7 @@ function stepSmoke(dt,v,power){puffT-=dt;if(puffT<=0&&view){puffT=clamp(.8/(v+4)
  puffs=puffs.filter(p=>p.age<p.life&&p.d>camS+5)}
 
 /* ---------- kabina ---------- */
+const CTRL={horn:false,drag:null,sway:0};
 let cab=null,cabKey='';
 function mkCab(){const s=Surf(W,H),C=h=>rgb(mixc(lit(hex(h)),hex(h),.22)),body=C('2f4a48'),edge=C('4f716b'),hi=C('7ea095'),dk=C('17272a');
  const pg=(p,c)=>poly(s,p,c),l=(p,c,w)=>{for(let i=0;i+1<p.length;i++)line(s,...p[i],...p[i+1],c,w)};
@@ -694,8 +700,7 @@ function mkCab(){const s=Surf(W,H),C=h=>rgb(mixc(lit(hex(h)),hex(h),.22)),body=C
  for(const[cx,cy,r,lb]of[[240,236,26,'KM H'],[176,240,18,'BAR'],[304,240,18,'A']]){ell(s,cx,cy,r+3,r+3,dk);ell(s,cx,cy,r+2,r+2,C('b9964a'));ell(s,cx,cy,r,r,rgb(mixc(hex('f1e9d2'),hex('ffcf7a'),LT.night)));
   for(let i=0;i<11;i++){const a=(140+i*26)*Math.PI/180;line(s,cx+Math.cos(a)*(r-4),cy+Math.sin(a)*(r-4),cx+Math.cos(a)*(r-1),cy+Math.sin(a)*(r-1),rgb(hex(i>8?'c0392b':'2a2a30')))}
   tiny(s,cx-lb.length*2+1,cy+(r/3|0),lb,rgb(hex('2a2a30')))}
- for(let x=358;x<420;x+=12){ell(s,x+3,249,4,4,dk);line(s,x+3,249,x+6,243,C('d8d8d0'),2)}
- rect(s,64,224,116,262,dk);for(const x of[78,100])rect(s,x-1,230,x+2,256,rgb([0,0,0]));
+  rect(s,64,224,116,262,dk);for(const x of[78,100])rect(s,x-1,230,x+2,256,rgb([0,0,0]));
  ell(s,28,197,8,8,C('d8d0c0'));ell(s,28,197,5,5,body);rect(s,0,184,25,211,C('d8d0c0'));rect(s,17,184,25,211,C('a89c90'));ell(s,12,184,12,5,C('efe9dc'));ell(s,12,185,9,3,C('4a2c1c'));rect(s,0,195,25,200,C('c0392b'));
  return s}
 function needle(cx,cy,r,v){const a=(140+clamp(v,0,1)*260)*Math.PI/180;line(SCR,cx,cy,cx+Math.cos(a)*(r-5),cy+Math.sin(a)*(r-5),rgb(hex('c0392b')),2);ell(SCR,cx,cy,2.5,2.5,rgb(hex('2a2a30')))}
@@ -703,8 +708,21 @@ function drawCab(){if(cabKey!==LT.key){cabKey=LT.key;cab=mkCab()}
  const sway=Math.round(Math.sin(wheel*.5)*Math.min(1,v/15)*.6);blit(cab,0,sway);if(sway<0)FB.copyWithin((H-1)*W,(H-2)*W,(H-1)*W);
  needle(240,236+sway,26,v*3.6/120);needle(176,240+sway,18,.55+lever*.07+Math.sin(clockT*2)*.01);needle(304,240+sway,18,.1+Math.max(0,lever)*.19);
  [['4cff7a',lever>0],['ffc93a',v*3.6>limitAt(camS)+3],['ff4a3a',lever<0],['6ac8ff',auto]].forEach(([c,on],i)=>{const x=356+i*17;rect(SCR,x-1,222+sway,x+12,235+sway,rgb(hex('0e1114')));rect(SCR,x+1,224+sway,x+10,233+sway,rgb(mixc([0,0,0],hex(c),on?1:.3)));if(on)px(SCR,x+3,226+sway,0xffffffff)});
- const t=lever/4;line(SCR,78,250+sway,78-t*10,228-t*6+sway,rgb(hex('c9ced6')),4);ell(SCR,78-t*10,222-t*8+sway,7,7,rgb(hex('c0392b')));ell(SCR,76-t*10,220-t*8+sway,2.5,2.5,rgb(hex('ff8a70')));
- line(SCR,100,244+sway,108,224+sway,rgb(hex('c9ced6')),4);ell(SCR,108,223+sway,7,7,rgb(hex('24242c')));ell(SCR,106,220+sway,2,2,rgb(hex('777788')));
+CTRL.sway=sway;
+ const lab=(x,y,s)=>tiny(SCR,x,y+sway,s,rgb(hex('c8d2c8')));
+ /* páky: plyn (zelená, tažená nahoru) a brzda (červená) */
+ const lev=(x,p,c1,c2)=>{const y=256-p*26;line(SCR,x,262+sway,x,y+sway,rgb(hex('c9ced6')),4);ell(SCR,x,y+sway,7,7,rgb(hex(c1)));ell(SCR,x-2,y-2+sway,2.5,2.5,rgb(hex(c2)))};
+ lev(78,Math.max(lever,0)/4,'2f8a48','7ae08a');lev(100,Math.max(-lever,0)/3,'b03a30','ff8a70');
+ lab(69,264,'PLYN');lab(91,264,'BRZDA');
+ /* houkačka */
+ const hp=CTRL.horn?2:0;ell(SCR,136,249+sway,11,11,rgb(hex('17272a')));ell(SCR,136,249+hp+sway,9,9,rgb(hex(CTRL.horn?'8a2a22':'c0392b')));ell(SCR,134,247+hp+sway,3,3,rgb(hex('ff9a84')));lab(128,262,'HOUK');
+ /* otočné voliče: stěrače a světla */
+ const knobAt=(cx,cy,pos,n,cols)=>{const a=(-50+pos*100/(n-1))*Math.PI/180;
+  for(let i=0;i<n;i++){const b=(-50+i*100/(n-1))*Math.PI/180;rect(SCR,cx+Math.sin(b)*11,cy-Math.cos(b)*11+sway,cx+Math.sin(b)*11+2,cy-Math.cos(b)*11+2+sway,rgb(hex(i==pos?cols[i]:'4a5856')))}
+  ell(SCR,cx,cy+sway,8,8,rgb(hex('17272a')));ell(SCR,cx,cy+sway,6.5,6.5,rgb(hex('b8c0c0')));ell(SCR,cx,cy+sway,4,4,rgb(hex('7a8484')));
+  line(SCR,cx,cy+sway,cx+Math.sin(a)*6,cy-Math.cos(a)*6+sway,rgb(hex('c0392b')),2)};
+ knobAt(368,251,wipeMode,4,['4a5856','7ad860','7ad860','7ad860']);knobAt(398,251,lightMode,3,['4a5856','ffe28a','6ac8ff']);
+ lab(360,262,'STER');lab(390,262,'SVET');
  for(const x0 of[8,15])for(let i=0;i<16;i++)if(bay(i,x0)>i/22)px(SCR,x0+Math.sin(i*.55-clockT*3)*2.4,178-i+sway,rgb([205,210,215]))}
 
 /* ---------- srážky, čelní sklo a stěrače ---------- */
@@ -725,9 +743,12 @@ function stepParts(dt){const n=partCount(),turn=kappa(pos)*v;
   const sx=spanX(p.z),dx=p.x-midX(p.z);if(dx>sx||dx<-sx)p.x-=Math.floor((dx+sx)/(2*sx))*2*sx}
  for(const s of splashes){s.t-=dt;s.z-=v*dt}splashes=splashes.filter(s=>s.t>0&&s.z>1)}
 /* Reflektor: kužel od čela lokomotivy. Vrací 0..1, jak silně je bod (x, y, z) osvětlený. */
-const headZ=()=>view?LOCO+17.6:0,headPower=()=>clamp((LT.night-.2)/.6,0,1);
-function beam(x,y,z){const d=z-headZ();if(d<=0||d>80)return 0;const r=Math.hypot(x+V.x,y-2.2+d*.02),R=1.7+d*.19;
- return r>=R?0:clamp((1-r/R)*2,0,1)*clamp(1.2-d/70,0,1)*headPower()}
+/* světla: 0 vypnuto, 1 potkávací, 2 dálková (delší a užší kužel) */
+let lightMode=1;const LMODES=['vyp','potkávací','dálková'],BRNG=[1,62,170];
+const hlf=zl=>clamp(1-zl/BRNG[lightMode],0,1)*(lightMode==2?2.5:2.2),hwAt=zl=>lightMode==2?1.6+zl*.085:1.8+zl*.16;
+const headZ=()=>view?LOCO+17.6:0,headPower=()=>lightMode?clamp((LT.night-.2)/.6,0,1)*(lightMode==2?1.15:1):0;
+function beam(x,y,z){const d=z-headZ(),B=BRNG[lightMode];if(d<=0||d>B*.95)return 0;const r=Math.hypot(x+V.x,y-2.2+d*.02),R=lightMode==2?1.4+d*.11:1.7+d*.19;
+ return r>=R?0:clamp((1-r/R)*2,0,1)*clamp(1.2-d/(B*.82),0,1)*headPower()}
 /* barva podle okolního světla: v noci jsou srážky mimo kužel skoro neviditelné */
 const dim=c=>lit(c).map(v=>v*(1-.3*LT.night)|0);
 /* čára smíchaná s pozadím: déšť je průhledný, krajina za ním zůstává vidět */
@@ -856,11 +877,26 @@ function soundStep(dt){rainSound();if(!sound||!AC||v<.5)return;chuffT-=dt;clackT
  if(clackT<=0){clackT=25/v;const g=Math.min(.2,v/90);burst(1900,6,g,.05);burst(1500,6,g,.05,Math.min(.14,2.5/v))}}
 
 /* ---------- ovládání ---------- */
+function setLights(m){lightMode=m;const b=$('bLight');b.textContent='Světla: '+LMODES[m];b.setAttribute('aria-pressed',m>0)}
 function pull(d){auto=false;lever=clamp(lever+d,-3,4);showLever()}
-const acts={up:()=>pull(1),down:()=>pull(-1),horn,view:()=>{view^=1;puffs=[];setView()},time:()=>{hour=(hour+3)%24},season:()=>{season=(season+1)%4;say(SE().name,1.5);if(!$('dbg').hidden)syncDbg()},
+const acts={light:()=>setLights((lightMode+1)%3),full:()=>{const el=document.querySelector('main');try{if(document.fullscreenElement||document.webkitFullscreenElement)(document.exitFullscreen||document.webkitExitFullscreen).call(document);
+  else{const r=(el.requestFullscreen||el.webkitRequestFullscreen).call(el);if(r&&r.catch)r.catch(()=>say('Celou obrazovku tady prohlížeč nepovolil',2.5))}}catch(e){say('Celou obrazovku tady prohlížeč nepovolil',2.5)}},up:()=>pull(1),down:()=>pull(-1),horn,view:()=>{view^=1;puffs=[];setView()},time:()=>{hour=(hour+3)%24},season:()=>{season=(season+1)%4;say(SE().name,1.5);if(!$('dbg').hidden)syncDbg()},
  auto:()=>{auto=!auto;showLever()},wipe:()=>setWiper((wipeMode+1)%4),dbg:()=>{const d=$('dbg');d.hidden=!d.hidden;$('bDbg').setAttribute('aria-pressed',!d.hidden);if(!d.hidden)syncDbg()},sound:()=>{sound=!sound;if(sound)audio();$('bSound').setAttribute('aria-pressed',sound)}};
-for(const[id,a]of Object.entries({bUp:'up',bDown:'down',bHorn:'horn',bView:'view',bTime:'time',bAuto:'auto',bSound:'sound',bWipe:'wipe',bDbg:'dbg'}))$(id).addEventListener('click',acts[a]);
-addEventListener('keydown',e=>{const k=e.key.toLowerCase(),a={arrowup:'up',w:'up',arrowdown:'down',s:'down',h:'horn',c:'view',t:'time',r:'season',a:'auto',m:'sound',v:'wipe',d:'dbg'}[k];if(a&&!e.ctrlKey&&!e.metaKey&&!(e.target.type=='range'&&k.startsWith('arrow'))){e.preventDefault();if(!e.repeat||a=='up'||a=='down')acts[a]()}});
+for(const[id,a]of Object.entries({bUp:'up',bDown:'down',bHorn:'horn',bView:'view',bTime:'time',bAuto:'auto',bSound:'sound',bWipe:'wipe',bDbg:'dbg',bLight:'light',bFull:'full'}))$(id).addEventListener('click',acts[a]);
+addEventListener('keydown',e=>{const k=e.key.toLowerCase(),a={arrowup:'up',w:'up',arrowdown:'down',s:'down',h:'horn',c:'view',t:'time',r:'season',a:'auto',m:'sound',v:'wipe',d:'dbg',l:'light',f:'full'}[k];if(a&&!e.ctrlKey&&!e.metaKey&&!(e.target.type=='range'&&k.startsWith('arrow'))){e.preventDefault();if(!e.repeat||a=='up'||a=='down')acts[a]()}});
+/* kliknutí do kabiny: páky se táhnou, houkačka se drží, voliče a kontrolka autopilota se přepínají */
+{const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]},
+ inC=(x,y,cx,cy,r)=>(x-cx)**2+(y-cy)**2<=r*r,inR=(x,y,a,b,c,d)=>x>=a&&x<=c&&y>=b&&y<=d;
+ const hit=(x,y)=>view?null:inR(x,y,66,214,89,268)?'thr':inR(x,y,91,214,114,268)?'brk':inC(x,y,136,249,13)?'horn':inC(x,y,368,251,12)?'wipe':inC(x,y,398,251,12)?'light':inR(x,y,355,221,421,236)?'auto':null;
+ const drag=(k,y)=>{const p=clamp((256-y)/26,0,1);auto=false;lever=k=='thr'?Math.round(p*4):-Math.round(p*3);showLever()};
+ cv.style.touchAction='none';
+ cv.addEventListener('pointerdown',e=>{const[x,y]=at(e),k=hit(x,y);if(!k)return;e.preventDefault();
+  if(k=='thr'||k=='brk'){CTRL.drag=k;cv.setPointerCapture(e.pointerId);drag(k,y)}
+  else if(k=='horn'){CTRL.horn=true;cv.setPointerCapture(e.pointerId);horn()}
+  else acts[k]()});
+ cv.addEventListener('pointermove',e=>{const[x,y]=at(e);if(CTRL.drag)drag(CTRL.drag,y);else cv.style.cursor=hit(x,y)?(/thr|brk/.test(hit(x,y))?'ns-resize':'pointer'):''});
+ const up=()=>{CTRL.drag=null;CTRL.horn=false};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+ document.addEventListener('fullscreenchange',()=>{$('bFull').textContent=document.fullscreenElement?'Zavřít celou obrazovku':'Celá obrazovka'})}
 const phase=()=>['Nov','Dorůstající srpek','První čtvrt','Dorůstá','Úplněk','Couvá','Poslední čtvrt','Ubývající srpek'][Math.round(moon*8)%8];
 function syncDbg(){const set=(id,val,out,txt)=>{if(document.activeElement!==$(id))$(id).value=val;$(out).textContent=txt};
  set('dCloud',WX.cloud,'oCloud',Math.round(WX.cloud*100)+' %');set('dRain',WX.rain,'oRain',Math.round(WX.rain*100)+' %');set('dFog',WX.fog,'oFog',Math.round(WX.fog*100)+' %');
