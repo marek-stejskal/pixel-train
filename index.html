@@ -253,8 +253,15 @@ function relief(d){const i=Math.floor(d/420),u=d-i*420,A=k=>HILLY[BIOMES[hash(k,
  for(const st of stations){const q=d<st.s-180?st.s-180-d:d>st.s+110?d-st.s-110:0;if(q<90)a*=sm(q/90)}
  return a*GFX.hill}
 const HILL_A=28;
-function hgt(x,d,a){const ax=x<0?-x:x;if(ax<=10||a<=0)return 0;return(samp(CA,x*.6,d*.6+77)-.42)*HILL_A*a*sm(Math.min(1,(ax-10)/18))}
-const elevAt=(x,z)=>hgt(x,camS+z,relief(camS+z));
+function hgt(x,d,a){const ax=x<0?-x:x;if(ax<=10||a<=0)return 0;return(samp(CA,x*.6,d*.6+77)-.42)*HILL_A*a*sm(Math.min(1,(ax-10)/18))
+  /* daleko od trati se terén zvedá do stráně, takže je na něj vidět */
+  +(ax>60?13*a*sm(Math.min(1,(ax-60)/170)):0)}
+/* zvlnění se na začátku snímku spočítá po 8 m a mezi body se prolíná (rychlé a bez schodů) */
+const RM=new Float32Array(260);let rm0=0;
+function reliefFill(){rm0=Math.floor(camS/8)-2;for(let i=0;i<RM.length;i++)RM[i]=relief((rm0+i)*8)}
+function reliefC(d){const u=clamp(d/8-rm0,0,RM.length-1.001),i=u|0;return RM[i]+(RM[i+1]-RM[i])*(u-i)}
+const farFade=z=>clamp((1100-z)/250,0,1);
+const elevAt=(x,z)=>hgt(x,camS+z,reliefC(camS+z)*farFade(z));
 
 /* stanice */
 const NAMES=['Lhota','Lhotka','Březí','Dubová','Kamenice','Nová Ves','Podlesí','Vrbice','Brod','Javorná','Studánky','Lipník','Hájek','Olešná','Mlýnec','Zádolí','Borovany','Rybníček','Stráž','Chlumek'];
@@ -412,37 +419,34 @@ function groundLUT(){const se=SE(),w=season==3;
   LUT[((f*5+l)*3+s)*NCOL+i]=rgb(c)}}
 /* Řádkové údaje pro rovinu u koleje (stejné pro celý řádek) */
 const rowInfo=Array.from({length:H},()=>({}));
-const MK=200,mz=new Float32Array(MK),mo=new Float32Array(MK),ma=new Float32Array(MK),mhl=new Float32Array(MK);
+const MK=260,mz=new Float32Array(MK),mo=new Float32Array(MK),ma=new Float32Array(MK),mhl=new Float32Array(MK);
 function fieldColor(x,d,z,b,rel){const far=z>70,wp=nt(x*.5+400|0,d*.26|0)*9,a=Math.floor((x+wp)/23),q=Math.floor((d+wp*2)/48),kind=hash(a,q,7)*4|0;
  const n=far?.5:nt(x*13|0,d*7.3|0)*.55+nt(x*3.1+90|0,d*2.3|0)*.45,val=n+(b-.5)*.12+rel;
  let tone=val<.4?0:val>.64?2:1;
  if(z<90&&season!=3&&((x%2.2)+2.2)%2.2<.7&&hash(a,q,9)>.55)tone=0;
  return kind*3+tone}
-const EF=new Uint8Array(W*H),ER=new Float32Array(W*H),hLeft=new Float32Array(MK);
+const EF=new Uint8Array(W*H);
 function ground(){const hz=V.hz,f=V.f,head=LT.night>.3,hz0=headZ(),cz=Math.floor;ZB.fill(1e9);EF.fill(0);
  for(let y=hz+1;y<H;y++){const z=f*V.h/(y-hz);ZB.fill(z,y*W,y*W+W)}
  /* 1. průchod: paprsek po sloupcích zjistí, kde kopce vystupují nad rovinu */
- let n=0,top_=0;for(let z=view?7:4.5;n<MK&&z<1100;z*=z<90?1.03:1.045,n++){mz[n]=z;mo[n]=off(z);ma[n]=relief(camS+z)*clamp((900-z)/400,0,1);top_=Math.max(top_,ma[n]*HILL_A*.58);
-  const zl=z-hz0;mhl[n]=head&&zl>0?clamp(1-zl/85,0,1)*2.2:0}
+ /* body paprsku leží na pevných vzdálenostech v krajině (kroky 2^k metrů), aby se obrysy za jízdy nechvěly */
+ let n=0,top_=0;for(let z=view?7:4.5;n<MK&&z<1100;n++){mz[n]=z;mo[n]=off(z);ma[n]=reliefC(camS+z)*farFade(z);top_=Math.max(top_,ma[n]);
+  const zl=z-hz0;mhl[n]=head&&zl>0?clamp(1-zl/85,0,1)*2.2:0;
+  const s=Math.pow(2,Math.floor(Math.log2(Math.max(.25,z*.05))));z=(Math.floor((camS+z)/s+1e-6)+1)*s-camS}
+ top_*=HILL_A*.58+13;
  const lx=SUN.k>.02?SUN.x:-.6,lz=SUN.k>.02?SUN.z:.3,sunny=SUN.k>.02;
- if(top_>.05)for(let X=0;X<W;X++){let ybuf=H,py=0,ph=0,pinv=0,hidden=false;const rx=(X+.5-V.cx)/f;
+ if(top_>.05)for(let X=0;X<W;X++){let ybuf=H,py=0,ph=0,pinv=0;const rx=(X+.5-V.cx)/f;
   for(let k=0;k<n&&ybuf>0;k++){const z=mz[k],x=rx*z-mo[k]+V.x,h=ma[k]>0?hgt(x,camS+z,ma[k]):0,inv=1/z,y=hz+f*(V.h-h)*inv;
    const top=y>0?Math.ceil(y-.001):0;
    if(!k){py=y;ph=h;pinv=inv}
    if(top<ybuf){
-    if(h!==0||ph!==0){/* sklon: přivrácené a odvrácené svahy se liší jasem */
-     const gz=k?(h-ph)/(z-mz[k-1]):0,gx=X?(h-hLeft[k])*f*inv:0,diff=clamp(-(gx*lx+gz*lz),-1,1),tone_=diff*.5+h*.008,dy=py-y;
-     for(let yy=ybuf-1;yy>=top;yy--){const t=dy>0?clamp((py-yy)/dy,0,1):1,q=yy*W+X,b=bay(X,yy);
-      ZB[q]=1/(pinv+(inv-pinv)*t);let shade=sunny?(diff<-.3-b*.12?2:diff<-.1-b*.12?1:0):0;
-      /* tmavší hrana na vrcholu, za kterým se krajina schovává */
-      if(hidden&&yy==ybuf-1&&z<250)shade=2;
-      EF[q]=1+shade;ER[q]=tone_}}
-    ybuf=top;hidden=false}
-   else if(y>ybuf+1.5)hidden=true;
-   py=y;ph=h;pinv=inv;hLeft[k]=h;
+    if(h!==0||ph!==0){const dy=py-y;for(let yy=ybuf-1;yy>=top;yy--){const t=dy>0?clamp((py-yy)/dy,0,1):1,q=yy*W+X;ZB[q]=1/(pinv+(inv-pinv)*t);EF[q]=1}}
+    ybuf=top}
+   py=y;ph=h;pinv=inv;
    /* dál už nic vyššího vyčnívat nemůže */
    if(ybuf<=hz-f*(top_-V.h)*inv)break}}
  /* 2. průchod: barvy po řádcích */
+ let sd=0,sh_=0,sz=0,sq=-9;
  for(let y=0;y<H;y++){let z=0,d=0,step=0,x0=0,rw=0,rv=0,rx=0,st=null,sl=0,vw=0,hw=0,hl=0,fogv=0;
   const below=y>hz;
   if(below){z=f*V.h/(y-hz);const o=off(z);d=camS+z;step=z/f;x0=(.5-V.cx)*step-o+V.x;fogv=clamp((z-FS)/FR,0,1)*9;rw=Math.max(.075,.55*step);rv=riverW(d);
@@ -457,12 +461,16 @@ function ground(){const hz=V.hz,f=V.f,head=LT.night>.3,hz0=headZ(),cz=Math.floor
     else if(x<-5&&x>-7.6&&!st)c=13;
     else if(rv>0&&Math.abs(x-rx)<rv+1.5){const dd=Math.abs(x-rx);if(dd>rv)c=22;else{const a=nt(x*5.6|0,(d*11+clockT*14)|0);c=z<=70&&a>.74?25:a>.55?24:23}}
     else c=fieldColor(x,d,z,b,0)}
-   else{pz=ZB[q];x=(X+.5-V.cx)*pz/f-off(pz)+V.x;pd=camS+pz;fv=clamp((pz-FS)/FR,0,1)*9;c=fieldColor(x,pd,pz,b,ER[q]);
+   else{pz=ZB[q];x=(X+.5-V.cx)*pz/f-off(pz)+V.x;pd=camS+pz;fv=clamp((pz-FS)/FR,0,1)*9;
+    /* sklon se měří v krajině, ne na obrazovce; přivrácené a odvrácené svahy se liší jasem */
+    if(!((X&1)&&sq===q-1&&Math.abs(pz-sz)<pz*.03)){const a=reliefC(pd)*farFade(pz),dl=Math.max(2.5,pz*.025),h=hgt(x,pd,a),gx=(hgt(x+dl,pd,a)-h)/dl,gz=(hgt(x,pd+dl,a)-h)/dl;
+     sd=clamp(-(gx*lx+gz*lz),-1,1);sh_=h;sz=pz;sq=q}
+    if(sunny)s=sd<-.3-b*.06?2:sd<-.1-b*.06?1:0;
+    c=fieldColor(x,pd,pz,b,sd*.45+sh_*.006);
     const zl=pz-hz0;lw=1.8+zl*.16;lh=head&&zl>0?clamp(1-zl/85,0,1)*2.2:0}
    let l=0;if(lh){const L=(1-(x<0?-x:x)/lw)*lh;if(L>0)l=Math.min(4,Math.min(1,L)*4+b|0)}
-   if(sunny){if(pz<SZ){const i=smX(x)|0;if(i>=0&&i<SW){const j=smZ(pz)|0;if(j>=0&&j<SH)s=SM[j*SW+i]}if(s&&pz>150&&b<(pz-150)/50)s=0}
+   if(sunny){if(pz<SZ){let m=0;const i=smX(x)|0;if(i>=0&&i<SW){const j=smZ(pz)|0;if(j>=0&&j<SH)m=SM[j*SW+i]}if(m&&pz>150&&b<(pz-150)/50)m=0;if(m>s)s=m}
     if(s<2&&cloudS>0){const cl=cloudShade(x,pd);if(cl>0&&cl>b*.9)s=2}}
-   if(e>1&&e-1>s)s=e-1;
    const fl=fv+b|0;FB[q]=LUT[(((fl>9?9:fl)*5+l)*3+s)*NCOL+c]}}}
 
 /* ---------- stíny ---------- */
@@ -519,8 +527,13 @@ function house(x,z,seed,w=6,h=3.2,dep=7){
  if(z+dep<=NEAR)return;const zf=Math.max(z,NEAR),zb=z+dep;
  if(SUN.k>.02&&inReach(x,z,h+w*.42)){const pts=[];for(const zz of[z,z+dep]){for(const xx of[x-w/2,x+w/2])pts.push([xx,zz],proj(xx,h,zz));pts.push(proj(x,h+w*.42,zz))}shHull(pts)}
  const eg=Math.min(elevAt(x,zf),elevAt(x,zf+Math.min(dep,8)));
+ const lit_=LT.night>.35&&hash(seed,3)<.8;
  add(dep>15?zb:zf,()=>{const wall=['eadbb2','f0e6d2','d9b98a','cfd8c8','d8a890'][hash(seed,1)*5|0],roof=['b0452f','8a3a3a','c0603a','6a5a68'][hash(seed,2)*4|0];
  const x0=x-w/2,x1=x+w/2,side=x0-V.x+off(zf)>0?x0:x1,rc=season==3?'dfe8f4':roof,rh=h+w*.42,on=LT.night>.35&&hash(seed,3)<.8;
+ /* z dálky stačí pár pixelů a světla v oknech */
+ if(V.f*h/zf<7){const[a,b]=P(x,0,zf),u=V.f/zf,ww=Math.max(1,w*.5*u),hh=Math.max(1,h*u);
+  rect(SCR,a-ww,b-hh,a+ww,b,sh(wall,z));rect(SCR,a-ww,b-hh-Math.max(1,w*.3*u),a+ww,b-hh,sh(season==3?'dfe8f4':roof,z));
+  if(on){lamp(a-ww*.5,b-hh*.55,z,'ffd36a');if(hash(seed,4)<.5)lamp(a+ww*.6,b-hh*.55,z,'ffc050')}return}
  const win=on?glowc('ffd36a',z):sh('3d5a73',z),dk=c=>mixc(hex(c),[40,30,60],.35);
  const sn=side<x?-1:1,dim_=face(0,0,-1);
  qp([[side,0,zf],[side,h,zf],[side,h,zb],[side,0,zb]],tone(sh(dk(wall),z),face(sn,0,0)*1.04));
@@ -586,7 +599,47 @@ function world(){const C=16,first=Math.floor(camS/C),FAR=480;trees();
  }
  for(let d=Math.floor(camS/25)*25;d<camS+FAR;d+=25)pole(d-camS,d);
  for(let k=Math.floor(camS/700);k<=Math.floor((camS+FAR)/700);k++){const z=k*700+2-camS;if(k&&z>1.2&&z<300)board(-3.6,z,String(limitAt(k*700+5)),'f4f0e4','1a1a1a')}
- for(const st of stations)station(st)}
+ for(const st of stations)station(st);
+ farWorld()}
+
+/* světlo v dálce: mlha ho tlumí méně než okolí, proto je v noci vidět daleko */
+function lamp(x,y,z,col){const c=rgb(mixc(hex(col),LT.fog,fogT(z)*.18)),k=z<420?2:1;x=Math.round(x);y=Math.round(y);rect(SCR,x,y,x+k,y+k,c);
+ const g=rgb(mixc(hex(col),LT.fog,.45)),far=rgb(mixc(hex(col),LT.fog,.68));
+ for(let j=-2;j<=k+1;j++)for(let i=-2;i<=k+1;i++){if(i>=0&&i<k&&j>=0&&j<k)continue;const near=i>=-1&&i<=k&&j>=-1&&j<=k,cross=(i>=0&&i<k)||(j>=0&&j<k);
+  if(near&&cross){if(bay(x+i,y+j)<.8)px(SCR,x+i,y+j,g)}else if(near||cross&&z<600){if(bay(x+i,y+j)<.3)px(SCR,x+i,y+j,far)}}}
+/* je bod v zorném poli? (ať se daleko od okraje nepočítá zbytečně) */
+const seen=(x,z)=>Math.abs(x-V.x+off(z))<z*(view?.95:.85)+12;
+/* vzdálené osady: v každém úseku trati může po obou stranách jedna být */
+const hamletMemo=new Map();
+function hamlet(i,side){const k=i*2+(side>0);let h=hamletMemo.get(k);if(h!==undefined)return h;
+ h=null;if(hash(k,21,5)<.6){const R=mulberry(k*4513+99),cx=side*(85+R()*190),cd=i*420+60+R()*300,houses=[];
+  for(let n=8+R()*14|0;n>0;n--){const a=R()*6.283,r=Math.sqrt(R());houses.push({x:cx+Math.cos(a)*r*38,d:cd+Math.sin(a)*r*55,seed:R()*1e6|0,w:5+R()*3,h:3+R()*1.2,dep:6+R()*4})}
+  h={x:cx,d:cd,houses,church:R()<.45}}
+ hamletMemo.set(k,h);return h}
+function farWorld(){const lim=Math.min(1050,GFX.trees*2),near=[];
+ for(let i=Math.floor((camS-60)/420);i<=Math.floor((camS+lim)/420);i++)for(const side of[-1,1]){const v=hamlet(i,side);if(!v)continue;near.push(v);
+  for(const o of v.houses){const z=o.d-camS;if(z>25&&z<lim&&seen(o.x,z))house(o.x,z,o.seed,o.w,o.h,o.dep)}
+  const z=v.d-camS;if(z<30||z>lim||!seen(v.x,z))continue;
+  if(v.church){const eg=elevAt(v.x,z);add(z-1,()=>{const u=V.f/z,[a,b]=P(v.x,0,z),ww=Math.max(1,1.8*u),hh=Math.max(3,12*u);
+    rect(SCR,a-ww,b-hh,a+ww,b,sh('efe3c4',z));poly(SCR,[[a-ww-1,b-hh],[a+.5,b-hh-Math.max(2,7*u)],[a+ww+1,b-hh]],sh(season==3?'dfe8f4':'3f7d6e',z));
+    if(LT.night>.35)lamp(a,b-hh*.78,z,'ffe8b0')},false,eg,z*.95-1)}
+  if(LT.night>.35){for(let n=0;n<5;n++){const x=v.x+(hash(n,i,side+7)-.5)*70,zz=z+(hash(n,i,side+9)-.5)*90;if(zz<25)continue;const eg=elevAt(x,zz);
+     add(zz,()=>{const[a,b]=P(x,4,zz);lamp(a,b,zz,'ffa040')},false,eg,zz*.95-1)}}}
+ farTrees(lim,near)}
+/* lesíky po celé krajině: pevná mřížka, shluky určuje šum */
+function farTrees(lim,villages){const G=15,thr=1-.36*GFX.dens,pal=SE().trees,pineC=season==3?'6a7ea0':pal[pal.length-1][1];if(GFX.dens<=0)return;
+ for(let r=Math.ceil((camS+40)/G);r*G<camS+lim;r++)for(const side of[-1,1])for(let c=1;c<23;c++){
+  const x=side*(c*G+hash(r,c,side+31)*G*.7),d=r*G+hash(r,c,side+33)*G*.8,z=d-camS,ax=x<0?-x:x;
+  if(z<=GFX.trees*.85&&ax<80)continue;            /* blízko trati rostou podrobné stromy */
+  if(!seen(x,z)||z>lim)continue;
+  if(samp(CB,x*.42+(side>0?90:0),d*.42)<thr)continue;
+  if(villages.some(v=>Math.abs(v.x-x)<48&&Math.abs(v.d-d)<65))continue;
+  if(ax>9&&ax<40&&x>0&&riverW(d)>0)continue;
+  const eg=elevAt(x,z),h=6+hash(r,c,35)*5,pine=hash(r,c,37)<.55,v=(hash(r,c,39)*4)|0,x2=x+(hash(r,c,41)-.5)*11;
+  add(z,()=>{for(const[xx,k]of[[x,1],[x2,.75]]){const hp=V.f*h*k/z,[bx,by]=P(xx,0,z);if(bx<-hp||bx>W+hp)continue;
+     if(hp>9)drawPlant(pine?'pine':'tree',v,hp,z,bx,by,clamp((lim-z)/(lim*.12),0,1),0,1);
+     else if(bay(r&3,c&3)<(lim-z)/(lim*.12)){const col=sh(pine?pineC:pal[v%pal.length][1],z);
+      if(pine){poly(SCR,[[bx-hp*.38,by],[bx,by-hp-1],[bx+hp*.38,by]],col);px(SCR,bx,by-hp*.5,col)}else ell(SCR,bx,by-hp*.45,hp*.45,hp*.5,col)}}},false,eg,z*.95-1)}}
 
 /* ---------- parní lokomotiva a kouř ---------- */
 let puffs=[],wheel=0;const LOCO=14.5; /* z zadní stěny tendru */
@@ -772,6 +825,7 @@ function render(dt){lighting(hour);if(cacheKey!==LT.key){cacheKey=LT.key;cache.c
  camS=view?pos-(LOCO+17):pos;buildOff();
  stepSmoke(dt,v,Math.max(0,lever));
  sunState();smBase=Math.floor(camS*2);if(SUN.k>.02)SM.fill(0);
+ reliefFill();
  objs=[];world();trainShadow();
  if(view)for(const p of puffs){const z=p.d-camS;if(z>6&&z<SZ&&p.age<p.life*.55)shBlob(proj(p.x,p.y,z),p.r*1.2,p.r,1)}
  sky();ridges();drawBirds();groundLUT();ground();
