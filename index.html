@@ -29,19 +29,20 @@ button[aria-pressed=true]{border-color:var(--brass);color:#ffd88a}
 #lever i.on{background:#7ad860}#lever i.br{background:var(--red)}
 #wrap{display:flex;gap:10px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
 #wrap #stage{flex:1 1 520px;margin:0}
-#dbg{flex:0 0 270px;background:var(--panel);border:2px solid var(--edge);padding:10px;display:flex;flex-direction:column;gap:8px;font-size:14px}
-#dbg summary{cursor:pointer;margin-top:4px;font-size:15px;font-weight:700;color:var(--brass);border-bottom:2px solid var(--edge);user-select:none}
-#dbg summary:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
-#dbg .sec>div{display:flex;flex-direction:column;gap:8px;padding-top:8px}
-#dbg .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
-#dbg .seg button{padding:3px 0}
-#dbg #dTrain{grid-template-columns:1fr 1fr}
-#dbg label{display:grid;grid-template-columns:1fr auto;gap:2px 8px}
-#dbg input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--brass)}
-#dbg label.ck{display:flex;gap:8px;align-items:center}
-#dbg output{color:#ffd88a;font-variant-numeric:tabular-nums}
-#dbg .row{display:flex;flex-wrap:wrap;gap:5px}
-#dbg button{font-size:13px;padding:3px 8px}
+.pn{flex:0 0 270px;background:var(--panel);border:2px solid var(--edge);padding:10px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.pn summary{cursor:pointer;margin-top:4px;font-size:15px;font-weight:700;color:var(--brass);border-bottom:2px solid var(--edge);user-select:none}
+.pn summary:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.pn .sec>div{display:flex;flex-direction:column;gap:8px;padding-top:8px}
+.pn .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.pn .seg button{padding:3px 0}
+.pn #dTrain,.pn #vMode{grid-template-columns:1fr 1fr}
+.pn .hint{font-size:12px;text-align:left;line-height:1.35}
+.pn label{display:grid;grid-template-columns:1fr auto;gap:2px 8px}
+.pn input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--brass)}
+.pn label.ck{display:flex;gap:8px;align-items:center}
+.pn output{color:#ffd88a;font-variant-numeric:tabular-nums}
+.pn .row{display:flex;flex-wrap:wrap;gap:5px}
+.pn button{font-size:13px;padding:3px 8px}
 main:fullscreen{max-width:none;background:var(--bg);justify-content:center;overflow:auto}
 main:fullscreen #help{display:none}
 main:fullscreen #stage{max-width:calc((100vh - 110px)*16/9)}
@@ -53,7 +54,7 @@ p{margin:0;text-align:center;color:var(--dim);font-size:14px}
   <canvas id="c" width="480" height="270" aria-label="Herní obraz: jízda vlakem krajinou"></canvas>
   <div id="hud"><div class="box" id="hSpeed"></div><div class="box" id="hNext"></div><div class="box" id="hClock"></div><div class="box" id="msg" hidden></div></div>
  </div>
- <aside id="dbg" hidden aria-label="Debug menu">
+ <aside id="dbg" class="pn" hidden aria-label="Debug menu">
   <details class="sec" id="secW" open><summary>Počasí a čas</summary><div>
   <label>Čas <output id="oHour"></output><input type="range" id="dHour" min="0" max="23.99" step="0.05"></label>
   <label class="ck"><input type="checkbox" id="dRun" checked> Čas běží</label>
@@ -81,6 +82,18 @@ p{margin:0;text-align:center;color:var(--dim);font-size:14px}
   </div></details>
   <div>Snímků za sekundu: <output id="oFps">–</output></div>
  </aside>
+ <aside id="vw" class="pn" hidden aria-label="Menu pohledů">
+  <details class="sec" open><summary>Pohled kamery</summary><div>
+  <div class="seg" id="vMode" role="group" aria-label="Režim pohledu"><button data-c="cab">Kabina</button><button data-c="chase">Zezadu</button><button data-c="low">Nízko u trati</button><button data-c="high">Z výšky</button><button data-c="side">Z boku</button><button data-c="orbit">Plynulý orbit</button><button data-c="cine">Auto režie</button><button data-c="free">Volná kamera</button></div>
+  </div></details>
+  <details class="sec" open><summary>Kamera kolem vlaku</summary><div>
+  <label>Otočení <output id="oAz"></output><input type="range" id="vAz" min="-65" max="65" step="1"></label>
+  <label>Vzdálenost <output id="oR"></output><input type="range" id="vR" min="12" max="40" step=".5"></label>
+  <label>Výška <output id="oH"></output><input type="range" id="vH" min="1" max="24" step=".5"></label>
+  <label>Jedno houpnutí orbitu <output id="oT"></output><input type="range" id="vT" min="8" max="90" step="1"></label>
+  <p class="hint">V pohledu zvenku otáčíš kameru tažením myší, kolečkem měníš vzdálenost. Klávesa C přepíná pohledy, P otevře toto menu.</p>
+  </div></details>
+ </aside>
  </div>
  <div id="bar">
   <button id="bDown">▼ Brzda</button>
@@ -90,6 +103,7 @@ p{margin:0;text-align:center;color:var(--dim);font-size:14px}
   <button id="bWipe">Stěrače: vyp</button>
   <button id="bLight" aria-pressed="true">Světla: potkávací</button>
   <button id="bView">Pohled</button>
+  <button id="bVw" aria-pressed="false">Menu pohledů</button>
   <button id="bFull">Celá obrazovka</button>
   <button id="bTime">Čas +3 h</button>
   <button id="bAuto" aria-pressed="true">Autopilot</button>
@@ -281,7 +295,7 @@ const nearStation=d=>stations.find(st=>d>st.s-160&&d<st.s+110);
 function limitAt(d){return [100,80,100,60][hash(Math.floor(d/700),3,2)*4|0]}
 
 /* ---------- obloha a hřebeny ---------- */
-let heading=0,clockT=0;
+let heading=0,clockT=0,HDG=0;const SKP=()=>V.cx-(view?135:240);
 const stars=Array.from({length:150},(_,i)=>[hash(i,1)*W|0,hash(i,2)*88|0,hash(i,3)]);
 /* Mraky jsou souvislé pole hustoty (bezešvý fraktální šum). Oblačnost posouvá práh:
    při 0 není vidět nic, při 1 je zakrytá celá obloha. */
@@ -320,7 +334,7 @@ function cloudLayer(haze){const c=WX.cloud;if(c<.01)return;
     vysoká řasa skoro stojí, hlavní oblačnost pluje, nízké cáry pod ní utíkají. */
  /* 1) vysoká řasa */
  const ci=clamp((c-.08)/.3,0,1)*(1-over)*(1-haze);
- if(ci>.02){const pan=heading*90-cloudDrift*.35+211,thr=lerp(.9,.5,c);
+ if(ci>.02){const pan=HDG*90-cloudDrift*.35+211,thr=lerp(.9,.5,c);
   const hi=mixc(mixc(tones[2],LT.sky[2],.25),gold,dusk*.55),sunw=sw*(.5+dusk*.5);
   for(let y=0;y<=hz-6;y++){const e=hz-y,v=Math.log(e+22)*230-travel*.004,fade=clamp((e-6)/30,0,1);
    for(let x=0;x<W;x++){const u=(x+pan)*.17,d=samp(CB,u,v)*.6+samp(CA,u*2.3+31,v*.8)*.4,m=d-thr;if(m<=0)continue;
@@ -350,8 +364,8 @@ function cloudLayer(haze){const c=WX.cloud;if(c<.01)return;
     const thin=al<1?.55:1;
     if(rim>b*.5||thin<1){const k=clamp(rim,0,1),s0=FB[q],bg=[s0&255,s0>>8&255,s0>>16&255];col=mixc(col,gold,k);if(thin<1&&k<.45)col=mixc(bg,col,.6)}
     FB[q]=0xff000000|(col[2]<<16)|(col[1]<<8)|col[0]}}};
- layer(.5,1,heading*90-cloudDrift,travel*.015,lerp(1.06,-.12,c),0,morph);
- layer(.34,.62,heading*90-cloudDrift*2.6+517,travel*.05+90,lerp(1.14,.66,c),.16+over*.1,morph*1.8)}
+ layer(.5,1,HDG*90-cloudDrift,travel*.015,lerp(1.06,-.12,c),0,morph);
+ layer(.34,.62,HDG*90-cloudDrift*2.6+517,travel*.05+90,lerp(1.14,.66,c),.16+over*.1,morph*1.8)}
 function drawMoon(x,y,r,alpha){const cs=Math.cos(moon*6.2832),li=rgb(mixc(LT.sky[1],[238,242,255],alpha)),dim=rgb(mixc(LT.sky[1],[60,70,110],alpha*.5)),spot=rgb(mixc(LT.sky[1],[196,206,232],alpha));
  for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){const u=(i+.5)/r,v=(j+.5)/r;if(u*u+v*v>1)continue;const w=Math.sqrt(1-v*v),on=moon<.5?u>cs*w:u<-cs*w;
   const sp=(i+5)**2+(j+5)**2<15||(i-4)**2+(j-3)**2<8||(i+7)**2+(j-5)**2<5;px(SCR,x+i,y+j,on?(sp?spot:li):dim)}}
@@ -360,24 +374,24 @@ function sky(){const hz=V.hz,haze=clamp(WX.fog*1.5-.1+WX.rain*.2,0,1),n=LT.sky.l
  for(let y=0;y<=hz+1;y++){const v=y/(hz+2)*n,i=Math.min(v|0,n-1),f=clamp((v-i-.3)/.4,0,1);for(let x=0;x<W;x++)FB[y*W+x]=bay(x,y)<f?cc[i+1]:cc[i]}
  const nt_=LT.night,h=hour,clear=1-haze;
  if(nt_>.4)stars.forEach(([x,y,r],i)=>{if(r>=nt_*clear*(1.25-moonLight(hour)*.5))return;
-  const tw=i%4==0?Math.sin(clockT*(2+hash(i,11)*5)+i):0,b=clamp((.4+r*.6)*(1+tw*.75),.08,1),X=((x-heading*90|0)%W+W)%W;
+  const tw=i%4==0?Math.sin(clockT*(2+hash(i,11)*5)+i):0,b=clamp((.4+r*.6)*(1+tw*.75),.08,1),X=((x-HDG*90|0)%W+W)%W;
   px(SCR,X,y,rgb(mixc(cols[1],[255,244,224],b)));
   if(i%12==0&&tw>.55){const c=rgb(mixc(cols[1],[220,232,255],(tw-.55)*1.6));px(SCR,X-1,y,c);px(SCR,X+1,y,c);px(SCR,X,y-1,c);px(SCR,X,y+1,c)}});
  drawMeteor();
- const vis=1-haze,s=sunPos();
+ const vis=1-haze,s=sunPos();s.x+=SKP();
  if(s.up){const{x,y,u}=s,c=mixc([255,170,110],[255,250,215],clamp(Math.sin(u*3.14)*1.4,0,1));
   if(vis>.05){ell(SCR,x,y,26,26,rgb(mixc(cols[3],c,.3*vis)),.5);ell(SCR,x,y,13,13,rgb(mixc(cols[2],c,clamp(vis*1.6,0,1))))}}
- if(moonT(hour)<=1){const a=(1-haze*.8)*clamp(nt_*2,0,1),m=arc(moonT(hour)),mx=Math.round(m.x),my=Math.round(m.y);
+ if(moonT(hour)<=1){const a=(1-haze*.8)*clamp(nt_*2,0,1),m=arc(moonT(hour)),mx=Math.round(m.x+SKP()),my=Math.round(m.y);
   if(a>.08){if(moonLit()*a>.25)ell(SCR,mx,my,21,21,rgb(mixc(cols[1],[120,140,210],.3*moonLit()*a)),.45);drawMoon(mx,my,13,a)}}
  drawPlane();cloudLayer(haze)}
 /* ---------- život na obloze ---------- */
 let meteor=null,plane=null,birds=[];const nextIn={meteor:5,plane:18,bird:6,flock:20};
 const rnd=(a,b)=>a+Math.random()*(b-a);
-function spawnMeteor(){const d=Math.random()<.5?-1:1;meteor={x:rnd(70,410),y:rnd(18,55),vx:d*rnd(150,260),vy:rnd(55,110),t:0,life:rnd(.6,1.1),h:heading}}
-function spawnPlane(){const d=Math.random()<.5?1:-1;plane={x:d>0?-20:W+20,y:rnd(22,58),vx:d*rnd(11,18),h:heading}}
+function spawnMeteor(){const d=Math.random()<.5?-1:1;meteor={x:rnd(70,410),y:rnd(18,55),vx:d*rnd(150,260),vy:rnd(55,110),t:0,life:rnd(.6,1.1),h:HDG}}
+function spawnPlane(){const d=Math.random()<.5?1:-1;plane={x:d>0?-20:W+20,y:rnd(22,58),vx:d*rnd(11,18),h:HDG}}
 function spawnBirds(flock){const d=Math.random()<.5?1:-1,x=d>0?-20:W+20,y=rnd(34,86),n=flock?7+Math.random()*12|0:1,s=flock?rnd(2,4):rnd(3,6.5),sp=rnd(22,38),vee=Math.random()<.55;
  for(let i=0;i<n;i++){const row=Math.ceil(i/2),side=i%2?1:-1;
-  birds.push({x:x-d*(vee?row*s*2.6:rnd(0,n*s*1.7)),y:y+(vee?side*row*s*1.1:rnd(-n,n)),vx:d*sp,vy:rnd(-1.5,1.5),s:s*rnd(.85,1.1),ph:Math.random()*7,f:rnd(7,11),h:heading})}}
+  birds.push({x:x-d*(vee?row*s*2.6:rnd(0,n*s*1.7)),y:y+(vee?side*row*s*1.1:rnd(-n,n)),vx:d*sp,vy:rnd(-1.5,1.5),s:s*rnd(.85,1.1),ph:Math.random()*7,f:rnd(7,11),h:HDG})}}
 function stepLife(dt){const night=LT?LT.night:0,calm=!WX.storm&&WX.rain<.25&&WX.fog<.5;
  const tick=(k,ok,a,b,fn)=>{if((nextIn[k]-=dt)<=0){nextIn[k]=rnd(a,b);if(ok)fn()}};
  tick('meteor',night>.7&&WX.cloud<.45&&WX.fog<.3,5,18,spawnMeteor);
@@ -385,14 +399,14 @@ function stepLife(dt){const night=LT?LT.night:0,calm=!WX.storm&&WX.rain<.25&&WX.
  tick('bird',night<.45&&calm,14,40,()=>spawnBirds(false));
  tick('flock',night<.45&&calm,40,100,()=>spawnBirds(true));
  if(meteor){meteor.t+=dt;meteor.x+=meteor.vx*dt;meteor.y+=meteor.vy*dt;if(meteor.t>meteor.life)meteor=null}
- if(plane){plane.x+=plane.vx*dt;const X=plane.x-(heading-plane.h)*90;if(plane.vx>0?X>W+90:X<-90)plane=null}
+ if(plane){plane.x+=plane.vx*dt;const X=plane.x-(HDG-plane.h)*90;if(plane.vx>0?X>W+90:X<-90)plane=null}
  for(const b of birds){const z=1+v*dt*.004;b.x=240+(b.x-240)*z+(b.vx+windNow*.6)*dt;b.y=V.hz+(b.y-V.hz)*z+(b.vy+Math.sin(clockT*2+b.ph)*3)*dt;b.s=Math.min(9,b.s*z);b.age=(b.age||0)+dt}
  if(night>.6)birds=[];
- birds=birds.filter(b=>{const X=b.x-(heading-b.h)*90;return b.age===undefined||b.age<40&&!(b.vx>0?X>W+30:X<-30)&&b.y>0})}
-function drawMeteor(){const m=meteor;if(!m)return;const fade=Math.sin(Math.min(1,m.t/m.life)*3.14),X=m.x-(heading-m.h)*90;
+ birds=birds.filter(b=>{const X=b.x-(HDG-b.h)*90;return b.age===undefined||b.age<40&&!(b.vx>0?X>W+30:X<-30)&&b.y>0})}
+function drawMeteor(){const m=meteor;if(!m)return;const fade=Math.sin(Math.min(1,m.t/m.life)*3.14),X=m.x-(HDG-m.h)*90;
  for(let i=0;i<34;i++){const a=fade*(1-i/34),x=X-m.vx*i*.0022,y=m.y-m.vy*i*.0022;if(y<0||y>V.hz||a<bay(x|0,y|0)*.35)continue;px(SCR,x,y,rgb(mixc(LT.sky[1],[255,250,230],Math.min(1,a*1.3))))}
  if(fade>.4)rect(SCR,X-1,m.y-1,X+1,m.y+1,rgb([255,255,255]))}
-function drawPlane(){const p=plane;if(!p||VIS>.6)return;const d=Math.sign(p.vx),x=Math.round(p.x-(heading-p.h)*90),y=Math.round(p.y),n=LT.night;
+function drawPlane(){const p=plane;if(!p||VIS>.6)return;const d=Math.sign(p.vx),x=Math.round(p.x-(HDG-p.h)*90),y=Math.round(p.y),n=LT.night;
  const body=rgb(mixc(LT.sky[1],n>.5?[10,12,22]:[236,240,248],n>.5?.7:.9)),sh_=rgb(mixc(LT.sky[1],n>.5?[8,8,16]:[120,132,160],.75));
  if(n<.5)for(let i=8;i<70;i++){const a=1-i/70,X=x-d*i;for(const Y of[y,y+1])if(bay(X,Y)<a*(Y==y?.9:.45))px(SCR,X,Y,rgb(mixc(LT.sky[1],[255,255,255],.75)))}
  rect(SCR,x-5,y,x+6,y+2,body);rect(SCR,x+d*6,y,x+d*6+1,y+1,body);rect(SCR,x-d*5-(d<0?1:0),y-3,x-d*5+(d>0?2:1),y,body);
@@ -401,7 +415,7 @@ function drawPlane(){const p=plane;if(!p||VIS>.6)return;const d=Math.sign(p.vx),
   if(ph<.35)dot(x-d*2,y+4,rgb([255,50,40]));else if(ph>.6&&ph<.95)dot(x+d*3,y+3,rgb([60,255,110]));
   if(ph<.07||ph>.14&&ph<.21)dot(x-d*5,y-3,rgb([255,255,255]))}}
 function drawBirds(){const n=LT.night,c=rgb(mixc(lit([38,34,48]),LT.fog,clamp(VIS*1.4,0,.85)));
- for(const b of birds){const x=b.x-(heading-b.h)*90,y=b.y,s=b.s,w=Math.sin(clockT*b.f+b.ph),ty=y-w*s*.75,my=y-w*s*.2-s*.15;
+ for(const b of birds){const x=b.x-(HDG-b.h)*90,y=b.y,s=b.s,w=Math.sin(clockT*b.f+b.ph),ty=y-w*s*.75,my=y-w*s*.2-s*.15;
   if(x<-12||x>W+12)continue;
   for(const e of[-1,1]){line(SCR,x,y,x+e*s*.6,my,c,s>4.5?2:1);line(SCR,x+e*s*.6,my,x+e*s*1.35,ty,c)}
   if(s>3.5){rect(SCR,x-1,y,x+2,y+2,c);px(SCR,x+Math.sign(b.vx)*2,y,c)}}}
@@ -409,7 +423,7 @@ function drawBirds(){const n=LT.night,c=rgb(mixc(lit([38,34,48]),LT.fog,clamp(VI
 function ridges(){const w=season==3;
  const L=[[hz=>hz-10,34,90,w?'c8d4ec':'8fb2cc',.62,0,120],[hz=>hz-1,24,70,w?'8c9cc0':'5c9080',.3,3,220],[hz=>hz+2,9,40,w?'5a6a90':season==2?'7a5a34':'3f6c48',.08,4,330]];
  L.forEach(([by,amp,sc,col,air,tr,sp],li)=>{const base=by(V.hz),haze=mixc(mixc(LT.sky[2],LT.sky[3],.55),LT.fog,clamp((WX.cloud-.3)/.6,0,1)),c=mixc(mixc(lit(hex(col)),haze,air),LT.fog,clamp(Math.max(VIS*1.7-.1,(450-GFX.terr)/380),0,1)),cc=rgb(c),hi=rgb(mixc(c,LT.sky[4],.3));
-  for(let x=0;x<W;x++){const u=x+heading*sp+li*999;let t=base-(noise1(u/sc,li+20)*amp+noise1(u/sc*3,li+25)*amp*.3)|0;if(tr){const q=Math.floor(u);t-=hash(q,li,4)*tr|0;if(((q%5)+5)%5==2)t-=2}
+  for(let x=0;x<W;x++){const u=x+HDG*sp+li*999;let t=base-(noise1(u/sc,li+20)*amp+noise1(u/sc*3,li+25)*amp*.3)|0;if(tr){const q=Math.floor(u);t-=hash(q,li,4)*tr|0;if(((q%5)+5)%5==2)t-=2}
    for(let y=Math.max(0,t);y<=V.hz+1;y++)FB[y*W+x]=y==t?hi:cc}})}
 
 /* ---------- zem ---------- */
@@ -439,7 +453,7 @@ function ground(){const hz=V.hz,f=V.f,head=LT.night>.3&&lightMode>0,hz0=headZ(),
  for(let y=hz+1;y<H;y++){const z=f*V.h/(y-hz);ZB.fill(z,y*W,y*W+W)}
  /* 1. průchod: paprsek po sloupcích zjistí, kde kopce vystupují nad rovinu */
  /* body paprsku leží na pevných vzdálenostech v krajině (kroky 2^k metrů), aby se obrysy za jízdy nechvěly */
- let n=0,top_=0;for(let z=view?7:4.5;n<MK&&z<1100;n++){mz[n]=z;mo[n]=off(z);ma[n]=reliefC(camS+z)*farFade(z);top_=Math.max(top_,ma[n]);
+ let n=0,top_=0;for(let z=view?Math.max(3.5,Math.min(7,f*V.h/Math.max(1,H-hz)*.8)):4.5;n<MK&&z<1100;n++){mz[n]=z;mo[n]=off(z);ma[n]=reliefC(camS+z)*farFade(z);top_=Math.max(top_,ma[n]);
   const zl=z-hz0;mhl[n]=head&&zl>0?hlf(zl):0;
   const s=Math.pow(2,Math.floor(Math.log2(Math.max(.25,z*.05))));z=(Math.floor((camS+z)/s+1e-6)+1)*s-camS}
  top_*=HILL_A*.58+13;
@@ -525,13 +539,13 @@ function cloudShade(x,d){if(cloudS<=0)return 0;const v=CA[((Math.floor((d-cloudD
 
 /* ---------- objekty ---------- */
 let objs=[];const add=(z,fn,r,elev=0,clip=0)=>objs.push([z,fn,r,elev,clip]);
-const qp=(p,c)=>poly(SCR,p.map(q=>P(q[0],q[1],q[2])),c);
-const ln=(a,b,c,w)=>{const p=P(...a),q=P(...b);line(SCR,p[0],p[1],q[0],q[1],c,w)};
+let MX=1;const qp=(p,c)=>poly(SCR,p.map(q=>P(q[0]*MX,q[1],q[2])),c);
+const ln=(a,b,c,w)=>{const p=P(a[0]*MX,a[1],a[2]),q=P(b[0]*MX,b[1],b[2]);line(SCR,p[0],p[1],q[0],q[1],c,w)};
 function sprAt(kind,v,x,z,h){
  if(kind=='bush'){if(SUN.k>.02&&z<90)shBlob(proj(x,h*.5,z),h*1.3,h)}else treeShadow(kind=='pine',x,z,h);
  const eg=kind=='bush'?0:elevAt(x,z);
  add(z,()=>{const hp=V.f*h/z;if(hp<1.2)return;const[bx,by]=P(x,0,z);
- if(bx+hp<0||bx-hp>W)return;drawPlant(kind,v,hp,z,bx,by,Math.min(clamp((GFX.trees-z)/(GFX.trees*.15),0,1),view&&Math.abs(x-V.x)<4.5?clamp((z-2.5)/7,0,1):1),SUN.x*SUN.k*.38,(1-cloudShade(x,camS+z)*SUN.k*.28)*(1+SUN.k*.05))},x>1.5,eg,kind=='bush'?0:z*.95-1)}
+ if(bx+hp<0||bx-hp>W)return;drawPlant(kind,v,hp,z,bx,by,Math.min(clamp((GFX.trees-z)/(GFX.trees*.15),0,1),view?Math.min(clamp((Math.hypot(x-V.x,z)-4)/9,0,1),camClear(x,z)):1),SUN.x*SUN.k*.38,(1-cloudShade(x,camS+z)*SUN.k*.28)*(1+SUN.k*.05))},x>1.5,eg,kind=='bush'?0:z*.95-1)}
 function house(x,z,seed,w=6,h=3.2,dep=7){
  if(z+dep<=NEAR)return;const zf=Math.max(z,NEAR),zb=z+dep;
  if(SUN.k>.02&&inReach(x,z,h+w*.42)){const pts=[];for(const zz of[z,z+dep]){for(const xx of[x-w/2,x+w/2])pts.push([xx,zz],proj(xx,h,zz));pts.push(proj(x,h+w*.42,zz))}shHull(pts)}
@@ -617,7 +631,7 @@ function lamp(x,y,z,col){const c=rgb(mixc(hex(col),LT.fog,fogT(z)*.18)),k=z<420?
  for(let j=-2;j<=k+1;j++)for(let i=-2;i<=k+1;i++){if(i>=0&&i<k&&j>=0&&j<k)continue;const near=i>=-1&&i<=k&&j>=-1&&j<=k,cross=(i>=0&&i<k)||(j>=0&&j<k);
   if(near&&cross){if(bay(x+i,y+j)<.8)px(SCR,x+i,y+j,g)}else if(near||cross&&z<600){if(bay(x+i,y+j)<.3)px(SCR,x+i,y+j,far)}}}
 /* je bod v zorném poli? (ať se daleko od okraje nepočítá zbytečně) */
-const seen=(x,z)=>Math.abs(x-V.x+off(z))<z*(view?.95:.85)+12;
+const seen=(x,z)=>{const dx=x-V.x+off(z);return Math.abs(dx)<z*(view?.95:.85)+12||dx>-V.cx/V.f*z-12&&dx<(W-V.cx)/V.f*z+12};
 /* vzdálené osady: v každém úseku trati může po obou stranách jedna být */
 const hamletMemo=new Map();
 function hamlet(i,side){const k=i*2+(side>0);let h=hamletMemo.get(k);if(h!==undefined)return h;
@@ -651,12 +665,12 @@ function farTrees(lim,villages){const G=15,thr=1-.36*GFX.dens,pal=SE().trees,pin
       if(pine){poly(SCR,[[bx-hp*.38,by],[bx,by-hp-1],[bx+hp*.38,by]],col);px(SCR,bx,by-hp*.5,col)}else ell(SCR,bx,by-hp*.45,hp*.45,hp*.5,col)}}},false,eg,z*.95-1)}}
 
 /* ---------- parní lokomotiva a kouř ---------- */
-let puffs=[],wheel=0;const LOCO=14.5; /* z zadní stěny tendru nebo vozu */
+let puffs=[],wheel=0;let LOCO=14.5; /* z zadní stěny tendru nebo vozu */
 /* Modely vlaku: len = délka, lampX/lampY = poloha světlometů od osy a nad kolejí, eye = jak daleko za světlomety sedí oči strojvedoucího */
 const TM={diesel:{len:12.4,lampX:.85,lampY:1.45,eye:1.7,cab:{hz:108,f:290,h:2.45,cx:240,x:0},hgt:3.7},
  steam:{len:17.6,lampX:0,lampY:2.2,eye:0,cab:{hz:108,f:290,h:3.7,cx:240,x:0},hgt:3.5}};
 let trainModel='diesel';const TMD=()=>TM[trainModel];
-function disc(x,y,z,r,c){const[a,b]=P(x,y,z),q=V.f*r/z;ell(SCR,a,b,q,q,c)}
+function disc(x,y,z,r,c){const[a,b]=P(x*MX,y,z),q=V.f*r/z;ell(SCR,a,b,q,q,c)}
 function loco(){const C=h=>rgb(mixc(lit(hex(h)),hex(h),.18)),z0=LOCO-12.4,Z=v=>v+z0;
  const q=(p,c)=>qp(p.map(a=>[a[0],a[1],Z(a[2])]),c),D=(x,y,z,r,c)=>disc(x,y,Z(z),r,c),L=(a,b,c,w)=>ln([a[0],a[1],Z(a[2])],[b[0],b[1],Z(b[2])],c,w);
  const wh=(x,z,r)=>{D(x,.55,z,r+.04,C('14101a'));D(x,.55,z,r-.04,C('a8322c'));for(let k=0;k<4;k++){const a=wheel+k*1.5708;L([x,.55,z],[x,.55+Math.sin(a)*r*.8,z+Math.cos(a)*r*.8],C('5c1c20'))}D(x,.55,z,.15,C('e0b050'))};
@@ -883,8 +897,25 @@ function step(dt){clockT+=dt;if(timeRun){hour+=dt/40;if(hour>=24){hour-=24;moon=
   else if(dist<-45){st.done=true;comfort=1;say('Projel jsi stanici '+st.name)}}
  if(v*3.6>limitAt(pos)+8)comfort=Math.max(0,comfort-dt*.08);if(lever<=-3&&v>3)comfort=Math.max(0,comfort-dt*.1)}
 
-function setView(){V=view?{hz:100,f:330,h:7.8,cx:135,x:-7.2}:{...TMD().cab};for(const p of parts)place(p,rnd(.8,zFar()))}
+/* ---------- kamera kolem vlaku ---------- */
+const camClear=(x,z)=>{const tz=LOCO+TMD().len/2,ax=V.x,bx=0,t=clamp(((x-ax)*(bx-ax)+z*tz)/((bx-ax)**2+tz*tz),0,1);return clamp((Math.hypot(x-(ax+(bx-ax)*t),z-tz*t)-2.5)/4,0,1)};
+const RIGS={chase:{R:22,az:-.33,h:7.8,Ty:195,f:330,k:.91},low:{R:15,az:-.42,h:1.5,Ty:182,f:330,k:.9},high:{R:27,az:-.2,h:17,Ty:200,f:300,k:.9},side:{R:26,az:-.72,h:2.8,Ty:180,f:310,k:.88}};
+const CAMS=['cab','chase','low','high','side','orbit','cine'],CNAME={cab:'Kabina',chase:'Zezadu',low:'Nízko u trati',high:'Z výšky',side:'Z boku',orbit:'Plynulý orbit',cine:'Automatická režie',free:'Volná kamera'};
+let camMode='chase',rig={...RIGS.chase},free={...RIGS.chase},orbitT=30;
+const orbitRig=t=>{const w=6.2832/orbitT,u=Math.sin(w*t);return{R:24+8*u*u+2*Math.sin(w*t*.7+1),az:.8*u,h:5.5+3.2*Math.sin(w*t*.5+2),Ty:188,f:305,k:.88}};
+function rigTarget(){if(camMode=='orbit')return orbitRig(clockT);if(camMode=='free')return free;
+ if(camMode=='cine'){const q=['chase','side','low','orbit','high'],k=q[Math.floor(clockT/9)%q.length];return k=='orbit'?orbitRig(clockT):RIGS[k]}return RIGS[camMode]||RIGS.chase}
+function stepRig(dt){const t=rigTarget(),a=1-Math.exp(-dt*(camMode=='orbit'?8:camMode=='cine'?1.6:camMode=='free'?10:3.5));for(const k in rig)rig[k]+=(t[k]-rig[k])*a}
+function applyRig(){const m=TMD(),r=rig,Re=r.R+(m.len-12.4)/2,d=Math.max(m.len/2+3.4,Re*Math.cos(r.az)),xc=Re*Math.sin(r.az);
+ LOCO=d-m.len/2;V.f=r.f;V.h=r.h;V.x=xc;V.cx=240+r.k*r.f*xc/d;V.hz=Math.max(12,r.Ty-r.f*(r.h-1.8)/d)}
+function setCam(m,quiet){const was=view;if(m=='free'&&camMode!='free')free={...rig};camMode=m;view=m=='cab'?0:1;if(view&&!was)rig={...rigTarget()};puffs=[];setView();syncVw();if(!quiet)say(CNAME[m],1.8)}
+function syncVw(){for(const b of $('vMode').children)b.setAttribute('aria-pressed',b.dataset.c===camMode);
+ const set=(id,v,o,t)=>{if(document.activeElement!==$(id))$(id).value=v;$(o).textContent=t};
+ set('vAz',rig.az*57.2958,'oAz',Math.round(rig.az*57.2958)+'°');set('vR',rig.R,'oR',rig.R.toFixed(0)+' m');set('vH',rig.h,'oH',rig.h.toFixed(1)+' m');set('vT',orbitT,'oT',orbitT+' s')}
+function toFree(){if(camMode!='free')setCam('free',true)}
+function setView(){V=view?{hz:100,f:330,h:7.8,cx:135,x:-7.2}:{...TMD().cab};if(view)applyRig();for(const p of parts)place(p,rnd(.8,zFar()))}
 function render(dt){lighting(hour);if(cacheKey!==LT.key){cacheKey=LT.key;cache.clear()}
+ if(view){stepRig(dt);applyRig()}HDG=heading-SKP()/90;
  camS=view?pos-(LOCO+TMD().len-.6):pos;buildOff();
  stepSmoke(dt,v,Math.max(0,lever));
  sunState();smBase=Math.floor(camS*2);if(SUN.k>.02)SM.fill(0);
@@ -894,12 +925,12 @@ function render(dt){lighting(hour);if(cacheKey!==LT.key){cacheKey=LT.key;cache.c
  sky();ridges();drawBirds();groundLUT();ground();
  if(view)smoke();objs.sort((a,b)=>b[0]-a[0]);
  const draw=o=>{ELEV=o[3];CZ=o[4]>0?o[4]:0;o[1]();ELEV=CZ=0};
- if(view){const fr=LOCO+TMD().len-.6,behind=o=>o[2]||o[0]>=fr;for(const o of objs)if(behind(o))draw(o);trainModel=='steam'?loco():railcar();for(const o of objs)if(!behind(o))draw(o)}
+ if(view){const fr=LOCO+TMD().len-.6,behind=o=>o[2]||o[0]>=fr;for(const o of objs)if(behind(o))draw(o);MX=V.x>0?-1:1;trainModel=='steam'?loco():railcar();MX=1;for(const o of objs)if(!behind(o))draw(o)}
  else for(const o of objs)draw(o);
  weather();lightning();if(!view){glass();wiperArms();drawCab()}
  ctx.putImageData(IMG,0,0)}
 let hudT=0;
-function hud(){const st=nextStation(),d=st?st.s-pos:0;
+function hud(){const st=nextStation(),d=st?st.s-pos:0;if(!$('vw').hidden)syncVw();
  $('hSpeed').textContent=Math.round(v*3.6)+' km/h · limit '+limitAt(pos);
  $('hNext').textContent=st?st.name+' '+(d>950?(d/1000).toFixed(1)+' km':Math.round(d)+' m'):'';
  $('hClock').textContent=String(hour|0).padStart(2,'0')+':'+String((hour%1)*60|0).padStart(2,'0')+' · '+SE().name+' · '+wxName()+' · '+score+' b';if(!$('dbg').hidden)syncDbg()}
@@ -923,22 +954,23 @@ function soundStep(dt){rainSound();if(!sound||!AC||v<.5)return;chuffT-=dt;clackT
 function setLights(m){lightMode=m;const b=$('bLight');b.textContent='Světla: '+LMODES[m];b.setAttribute('aria-pressed',m>0)}
 function pull(d){auto=false;lever=clamp(lever+d,-3,4);showLever()}
 const acts={light:()=>setLights((lightMode+1)%3),full:()=>{const el=document.querySelector('main');try{if(document.fullscreenElement||document.webkitFullscreenElement)(document.exitFullscreen||document.webkitExitFullscreen).call(document);
-  else{const r=(el.requestFullscreen||el.webkitRequestFullscreen).call(el);if(r&&r.catch)r.catch(()=>say('Celou obrazovku tady prohlížeč nepovolil',2.5))}}catch(e){say('Celou obrazovku tady prohlížeč nepovolil',2.5)}},up:()=>pull(1),down:()=>pull(-1),horn,view:()=>{view^=1;puffs=[];setView()},time:()=>{hour=(hour+3)%24},season:()=>{season=(season+1)%4;say(SE().name,1.5);if(!$('dbg').hidden)syncDbg()},
+  else{const r=(el.requestFullscreen||el.webkitRequestFullscreen).call(el);if(r&&r.catch)r.catch(()=>say('Celou obrazovku tady prohlížeč nepovolil',2.5))}}catch(e){say('Celou obrazovku tady prohlížeč nepovolil',2.5)}},up:()=>pull(1),down:()=>pull(-1),horn,view:()=>setCam(CAMS[(CAMS.indexOf(camMode)+1)%CAMS.length]),vw:()=>{const d=$('vw');d.hidden=!d.hidden;$('bVw').setAttribute('aria-pressed',!d.hidden);if(!d.hidden)syncVw()},time:()=>{hour=(hour+3)%24},season:()=>{season=(season+1)%4;say(SE().name,1.5);if(!$('dbg').hidden)syncDbg()},
  auto:()=>{auto=!auto;showLever()},wipe:()=>setWiper((wipeMode+1)%4),dbg:()=>{const d=$('dbg');d.hidden=!d.hidden;$('bDbg').setAttribute('aria-pressed',!d.hidden);if(!d.hidden)syncDbg()},sound:()=>{sound=!sound;if(sound)audio();$('bSound').setAttribute('aria-pressed',sound)}};
-for(const[id,a]of Object.entries({bUp:'up',bDown:'down',bHorn:'horn',bView:'view',bTime:'time',bAuto:'auto',bSound:'sound',bWipe:'wipe',bDbg:'dbg',bLight:'light',bFull:'full'}))$(id).addEventListener('click',acts[a]);
-addEventListener('keydown',e=>{const k=e.key.toLowerCase(),a={arrowup:'up',w:'up',arrowdown:'down',s:'down',h:'horn',c:'view',t:'time',r:'season',a:'auto',m:'sound',v:'wipe',d:'dbg',l:'light',f:'full'}[k];if(a&&!e.ctrlKey&&!e.metaKey&&!(e.target.type=='range'&&k.startsWith('arrow'))){e.preventDefault();if(!e.repeat||a=='up'||a=='down')acts[a]()}});
+for(const[id,a]of Object.entries({bUp:'up',bDown:'down',bHorn:'horn',bView:'view',bVw:'vw',bTime:'time',bAuto:'auto',bSound:'sound',bWipe:'wipe',bDbg:'dbg',bLight:'light',bFull:'full'}))$(id).addEventListener('click',acts[a]);
+addEventListener('keydown',e=>{const k=e.key.toLowerCase(),a={arrowup:'up',w:'up',arrowdown:'down',s:'down',h:'horn',c:'view',t:'time',r:'season',a:'auto',m:'sound',v:'wipe',d:'dbg',p:'vw',l:'light',f:'full'}[k];if(a&&!e.ctrlKey&&!e.metaKey&&!(e.target.type=='range'&&k.startsWith('arrow'))){e.preventDefault();if(!e.repeat||a=='up'||a=='down')acts[a]()}});
 /* kliknutí do kabiny: páky se táhnou, houkačka se drží, voliče a kontrolka autopilota se přepínají */
 {const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]},
  inC=(x,y,cx,cy,r)=>(x-cx)**2+(y-cy)**2<=r*r,inR=(x,y,a,b,c,d)=>x>=a&&x<=c&&y>=b&&y<=d;
  const hit=(x,y)=>view?null:inR(x,y,66,214,89,268)?'thr':inR(x,y,91,214,114,268)?'brk':inC(x,y,136,249,13)?'horn':inC(x,y,368,251,12)?'wipe':inC(x,y,398,251,12)?'light':inR(x,y,355,221,421,236)?'auto':null;
  const drag=(k,y)=>{const p=clamp((256-y)/26,0,1);auto=false;lever=k=='thr'?Math.round(p*4):-Math.round(p*3);showLever()};
  cv.style.touchAction='none';
- cv.addEventListener('pointerdown',e=>{const[x,y]=at(e),k=hit(x,y);if(!k)return;e.preventDefault();
+ cv.addEventListener('pointerdown',e=>{if(view){CTRL.cam={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);return}const[x,y]=at(e),k=hit(x,y);if(!k)return;e.preventDefault();
   if(k=='thr'||k=='brk'){CTRL.drag=k;cv.setPointerCapture(e.pointerId);drag(k,y)}
   else if(k=='horn'){CTRL.horn=true;cv.setPointerCapture(e.pointerId);horn()}
   else acts[k]()});
- cv.addEventListener('pointermove',e=>{const[x,y]=at(e);if(CTRL.drag)drag(CTRL.drag,y);else cv.style.cursor=hit(x,y)?(/thr|brk/.test(hit(x,y))?'ns-resize':'pointer'):''});
- const up=()=>{CTRL.drag=null;CTRL.horn=false};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+ cv.addEventListener('pointermove',e=>{if(CTRL.cam){const dx=e.clientX-CTRL.cam.x,dy=e.clientY-CTRL.cam.y;CTRL.cam.x=e.clientX;CTRL.cam.y=e.clientY;toFree();free.az=clamp(free.az-dx*.006,-1.13,1.13);free.h=clamp(free.h+dy*.04,1,24);return}if(view){cv.style.cursor='grab';return}const[x,y]=at(e);if(CTRL.drag)drag(CTRL.drag,y);else cv.style.cursor=hit(x,y)?(/thr|brk/.test(hit(x,y))?'ns-resize':'pointer'):''});
+ const up=()=>{CTRL.cam=null;CTRL.drag=null;CTRL.horn=false};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+ cv.addEventListener('wheel',e=>{if(!view)return;e.preventDefault();toFree();free.R=clamp(free.R+e.deltaY*.02,12,40)},{passive:false});
  document.addEventListener('fullscreenchange',()=>{$('bFull').textContent=document.fullscreenElement?'Zavřít celou obrazovku':'Celá obrazovka'})}
 const phase=()=>['Nov','Dorůstající srpek','První čtvrt','Dorůstá','Úplněk','Couvá','Poslední čtvrt','Ubývající srpek'][Math.round(moon*8)%8];
 function syncDbg(){const set=(id,val,out,txt)=>{if(document.activeElement!==$(id))$(id).value=val;$(out).textContent=txt};
@@ -952,6 +984,9 @@ for(const[id,key]of[['dCloud','cloud'],['dRain','rain'],['dFog','fog']])$(id).ad
 $('dWind').addEventListener('input',e=>{manual();wxTarget.wind=WX.wind=+e.target.value;syncDbg()});
 $('dMeteor').addEventListener('click',spawnMeteor);$('dPlane').addEventListener('click',spawnPlane);$('dBird').addEventListener('click',()=>spawnBirds(false));$('dFlock').addEventListener('click',()=>spawnBirds(true));
 for(const b of $('dSeason').children)b.addEventListener('click',()=>{season=+b.dataset.s;syncDbg()});
+for(const b of $('vMode').children)b.addEventListener('click',()=>setCam(b.dataset.c));
+for(const[id,key,k]of[['vAz','az',1/57.2958],['vR','R',1],['vH','h',1]])$(id).addEventListener('input',e=>{toFree();free[key]=+e.target.value*k;syncVw()});
+$('vT').addEventListener('input',e=>{orbitT=+e.target.value;syncVw()});
 function setTrain(m){trainModel=m;puffs=[];setView();for(const b of $('dTrain').children)b.setAttribute('aria-pressed',b.dataset.m===m)}
 for(const b of $('dTrain').children)b.addEventListener('click',()=>setTrain(b.dataset.m));setTrain(trainModel);
 for(const[id,key]of[['dTerr','terr'],['dTreeD','trees'],['dDens','dens'],['dHill','hill']])$(id).addEventListener('input',e=>{GFX[key]=+e.target.value;syncDbg()});
@@ -972,5 +1007,5 @@ let last=null,leverShown=99,fpsN=0,fpsT=0;
 function frame(t){const dt=last===null?1/60:Math.min(.05,(t-last)/1000);if(last!==null){fpsN++;fpsT+=(t-last)/1000;if(fpsT>.5){$('oFps').textContent=Math.round(fpsN/fpsT);fpsN=fpsT=0}}last=t;step(dt);soundStep(dt);render(dt);
  if(lever!==leverShown){leverShown=lever;showLever()}hudT-=dt;if(hudT<=0){hudT=.15;hud()}requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
-window.game={cloud(c){wxAuto=false;WX.cloud=wxTarget.cloud=c},gfx(o){Object.assign(GFX,o)},spawn(k){({meteor:spawnMeteor,plane:spawnPlane,bird:()=>spawnBirds(false),flock:()=>spawnBirds(true)})[k]()},set(o){if('v'in o){v=o.v;auto=false;lever=0}if('wx'in o){wxAuto=false;setWx(o.wx);Object.assign(WX,wxTarget)}if('moon'in o)moon=o.moon;if('wipe'in o)setWiper(o.wipe);if('pos'in o)pos=o.pos;if('hour'in o)hour=o.hour;if('season'in o)season=o.season;if('view'in o){view=o.view;setView()}if('train'in o)setTrain(o.train)},state:()=>({pos,v,score,lever}),run(sec){for(let i=0;i<sec*30;i++){step(1/30);if(i%3==0){camS=view?pos-31.5:pos;stepSmoke(.1,v,Math.max(0,lever))}}},render:()=>{const t=performance.now();for(let i=0;i<20;i++)render(1/60);return (performance.now()-t)/20}};
+window.game={cloud(c){wxAuto=false;WX.cloud=wxTarget.cloud=c},gfx(o){Object.assign(GFX,o)},spawn(k){({meteor:spawnMeteor,plane:spawnPlane,bird:()=>spawnBirds(false),flock:()=>spawnBirds(true)})[k]()},set(o){if('v'in o){v=o.v;auto=false;lever=0}if('wx'in o){wxAuto=false;setWx(o.wx);Object.assign(WX,wxTarget)}if('moon'in o)moon=o.moon;if('wipe'in o)setWiper(o.wipe);if('pos'in o)pos=o.pos;if('hour'in o)hour=o.hour;if('season'in o)season=o.season;if('view'in o)setCam(o.view?'chase':'cab',true);if('cam'in o)setCam(o.cam,true);if('t'in o)clockT=o.t;if('train'in o)setTrain(o.train)},state:()=>({pos,v,score,lever}),run(sec){for(let i=0;i<sec*30;i++){step(1/30);if(i%3==0){camS=view?pos-31.5:pos;stepSmoke(.1,v,Math.max(0,lever))}}},render:()=>{const t=performance.now();for(let i=0;i<20;i++)render(1/60);return (performance.now()-t)/20}};
 </script>
